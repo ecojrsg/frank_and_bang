@@ -1,10 +1,10 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 20:57:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 20:57:00
+// @Last Modified time: 2026-11-30 21:51:00
 
 /**
- * Pure creature statistics calculator from the four equipped body parts.
+ * Pure creature statistics calculator from equipped body and projectile parts.
  */
 
 import type {
@@ -38,10 +38,16 @@ const RARITY_RANK: Record<PartRarity, number> = {
 };
 
 /**
- * Return all four parts from a creature loadout in anatomical order.
+ * Return all equipped parts from a creature loadout (including optional projectile).
  */
 export function getLoadoutParts(loadout: Loadout): Part[] {
-  return [loadout.head, loadout.torso, loadout.arms, loadout.legs];
+  return [
+    loadout.head,
+    loadout.torso,
+    loadout.arms,
+    loadout.legs,
+    ...(loadout.projectile ? [loadout.projectile] : []),
+  ];
 }
 
 /**

@@ -3,7 +3,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 21:06:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 21:21:00
+// @Last Modified time: 2026-11-30 21:55:00
 
 /**
  * Multiplayer room lobby (up to 4 players with customizable teams and exclusive
@@ -464,7 +464,12 @@ export default function ArenaRoomPage() {
       } else if (command.type === "aim") {
         soundEngine.playAimTick();
       } else if (command.type === "fire") {
-        soundEngine.playGrenadeLaunch();
+        const active = snapshotRef.current.fighters.find(
+          (f) => f.playerId === playerState.profile.id
+        );
+        soundEngine.playGrenadeLaunch(
+          active?.appearance.projectileConfig?.archetype ?? "bomb"
+        );
       }
 
       setRecenterNonce((n) => n + 1);
@@ -1041,6 +1046,10 @@ export default function ArenaRoomPage() {
             />
 
             <div className="flex items-center gap-2.5">
+              <div className="hidden border border-[#2E313D] bg-[#1B1C22] px-2.5 py-1 font-mono text-[10px] text-[#EB9C5C] sm:block">
+                {myFighter.appearance.projectileName ?? "Bomba Frankenstein"} · R
+                {myFighter.appearance.projectileConfig?.blastRadius ?? 64}
+              </div>
               <div className="font-mono text-[11px] text-[#B0AEA6] tabular-nums">
                 Energia:{" "}
                 <strong className="text-[#52FF2E]">

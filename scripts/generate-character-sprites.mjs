@@ -891,6 +891,76 @@ function buildLegsHydraulicWalkersSprite() {
   });
 }
 
+// =========================================================
+// PROJECTILE FLIGHT SPRITES (48 x 32, facing +X right)
+// =========================================================
+
+function buildProjectileFrankBombSprite() {
+  const width = 48;
+  const height = 32;
+  const body = [
+    // Cast-iron main sphere + stitched copper band + fuse tip facing +X/up-right.
+    `<circle cx="20" cy="17" r="10.5" fill="#232630" stroke="#B0AEA6" stroke-width="1.6"/>`,
+    `<path d="M12 13 Q20 19 28 13" fill="none" stroke="#D47E3F" stroke-width="1.5"/>`,
+    `<path d="M16 10 L18 14 M22 10 L24 14" stroke="#EB9C5C" stroke-width="1.2"/>`,
+    `<rect x="27" y="13" width="6" height="8" rx="1.5" fill="#4A4D5C" stroke="#D47E3F" stroke-width="1.1"/>`,
+    `<path d="M33 17 Q38 11 42 13" fill="none" stroke="#EB9C5C" stroke-width="1.5" stroke-dasharray="2 1.5"/>`,
+    `<circle cx="43" cy="13" r="2.6" fill="#52FF2E"/>`,
+  ];
+
+  return renderSpriteSvg({
+    width,
+    height,
+    label: "Sprite vuelo Bomba Frankenstein",
+    rarity: "normal",
+    body,
+  });
+}
+
+function buildProjectileCopperMissileSprite() {
+  const width = 48;
+  const height = 32;
+  const body = [
+    // Stabilizer fins on the left (-X), cylindrical riveted copper body, sharp nose cone (+X).
+    `<path d="M6 6 L16 11 L13 15 L6 11 Z" fill="#8A4C24" stroke="#EB9C5C" stroke-width="1"/>`,
+    `<path d="M6 26 L16 21 L13 17 L6 21 Z" fill="#8A4C24" stroke="#EB9C5C" stroke-width="1"/>`,
+    `<rect x="10" y="11" width="22" height="10" rx="2" fill="#D47E3F" stroke="#ECEAE4" stroke-width="1.3"/>`,
+    `<rect x="24" y="11.5" width="4" height="9" fill="#E84A5F"/>`,
+    `<path d="M32 11 L45 16 L32 21 Z" fill="#EB9C5C" stroke="#ECEAE4" stroke-width="1.2"/>`,
+    `<rect x="4" y="13" width="6" height="6" rx="1" fill="#232630" stroke="#D47E3F" stroke-width="1"/>`,
+    `<circle cx="3" cy="16" r="2.2" fill="#FEF08A"/>`,
+  ];
+
+  return renderSpriteSvg({
+    width,
+    height,
+    label: "Sprite vuelo Misil Demoledor de Cobre",
+    rarity: "rare",
+    body,
+  });
+}
+
+function buildProjectileVoltaicClusterSprite() {
+  const width = 48;
+  const height = 32;
+  const body = [
+    // Hexagonal containment pod with 3 glowing voltaic cells facing +X.
+    `<polygon points="10,16 17,7 33,7 41,16 33,25 17,25" fill="#1B1C22" stroke="#52FF2E" stroke-width="1.6"/>`,
+    `<circle cx="20" cy="13" r="3.4" fill="#276D1A" stroke="#52FF2E" stroke-width="1.2"/>`,
+    `<circle cx="20" cy="20" r="3.4" fill="#276D1A" stroke="#52FF2E" stroke-width="1.2"/>`,
+    `<circle cx="31" cy="16" r="4" fill="#52FF2E" stroke="#ECEAE4" stroke-width="1.1"/>`,
+    `<path d="M20 13 L31 16 L20 20" fill="none" stroke="#BAE6FD" stroke-width="1.1" stroke-dasharray="2 1.5"/>`,
+  ];
+
+  return renderSpriteSvg({
+    width,
+    height,
+    label: "Sprite vuelo Racimo Voltaico",
+    rarity: "unique",
+    body,
+  });
+}
+
 function main() {
   const outputs = [
     ["head/head_stitch_skull.svg", buildHeadStitchSkullSprite()],
@@ -905,6 +975,9 @@ function main() {
     ["legs/legs_peg_struts.svg", buildLegsPegStrutsSprite()],
     ["legs/legs_coil_springs.svg", buildLegsCoilSpringsSprite()],
     ["legs/legs_hydraulic_walkers.svg", buildLegsHydraulicWalkersSprite()],
+    ["projectile/proj_frank_bomb.svg", buildProjectileFrankBombSprite()],
+    ["projectile/proj_copper_missile.svg", buildProjectileCopperMissileSprite()],
+    ["projectile/proj_voltaic_cluster.svg", buildProjectileVoltaicClusterSprite()],
   ];
 
   for (const [relativePath, svg] of outputs) {

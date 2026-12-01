@@ -3,7 +3,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 21:03:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 23:36:00
+// @Last Modified time: 2026-11-30 21:55:00
 
 /**
  * Main command hub after authentication: create/join multiplayer lobbies,
@@ -118,6 +118,7 @@ export default function MenuPage() {
     state.loadout.torso,
     state.loadout.arms,
     state.loadout.legs,
+    ...(state.loadout.projectile ? [state.loadout.projectile] : []),
   ];
 
   return (
@@ -244,8 +245,8 @@ export default function MenuPage() {
                     Personalizar Criatura
                   </h2>
                   <p className="mt-1 font-mono text-xs text-[#B0AEA6]">
-                    Combina cabeza, torso, brazos y piernas para calibrar HP,
-                    ATK, DEF y rasgos.
+                    Combina cabeza, torso, brazos, piernas y proyectil para
+                    calibrar HP, ATK, DEF y balística.
                   </p>
                 </div>
               </Link>
@@ -280,7 +281,7 @@ export default function MenuPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6">
             <div className="blueprint-dots sheet-cell-edge-b sheet-cell-edge-r flex flex-col items-center justify-between p-4">
               <div className="flex w-full justify-between font-mono text-[10px] text-[#8E8D86]">
                 <span>SPECIMEN_00</span>

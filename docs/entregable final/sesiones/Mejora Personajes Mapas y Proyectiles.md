@@ -88,3 +88,37 @@ El usuario solicitó tres evoluciones mayores sobre el MVP de **Frank and Bang**
 - `pnpm exec tsc --noEmit`: **0 errores de tipos**.
 - `pnpm run lint` (`eslint .`): **0 errores, 0 advertencias**.
 - `pnpm run build` (`next build`): **Compilación de producción exitosa (14/14 rutas)**.
+- **Integración local a `main`:** aprobada por el usuario e integrada mediante `git merge --no-ff feat/worms-dynamic-maps` (commit `8b2227a`, sin `git push`).
+
+---
+
+## 5. Worktree 3 — `feat/projectile-parts` (Implementación Realizada)
+
+### Cambios Design-First, Supabase y Assets `/anatomy`
+- **Arquitectura:** Actualizado `docs/entregable final/02_arquitectura_y_diagramas.md` (`PartSlot.PROJECTILE`, `Part.projectileConfig`, `Loadout.projectile`, `USER_LOADOUTS.projectile_part_id` FK e índice explícito, y Sección **I**).
+- **Migración SQL (`supabase/migrations/20261130000002_projectile_slot.sql`):**
+  - Amplía `parts_catalog_slot_check` a `('head', 'torso', 'arms', 'legs', 'projectile')` y añade `projectile_config jsonb`.
+  - Inserta 3 proyectiles balanceados:
+    1. `proj_frank_bomb` (**Bomba Frankenstein**, `normal`, `is_starter = true`, `blastRadius: 64`, `damageMultiplier: 1.0`).
+    2. `proj_copper_missile` (**Misil Demoledor de Cobre**, `rare`, `gravityScale: 0.58`, `speedScale: 1.22`, `blastRadius: 94`, `damageMultiplier: 0.80`, `+1 ATK / -1 MOV`).
+    3. `proj_voltaic_cluster` (**Racimo Voltaico**, `unique`, `blastRadius: 48`, `damageMultiplier: 0.55`, `trait.effectType: "cluster_split_count"`, `clusterCount: 3`, `subBlastRadius: 38`, `subDamageMultiplier: 0.48`, `+1 ATK`).
+  - Añade `projectile_part_id NOT NULL FK` + índice `idx_user_loadouts_projectile` en `public.user_loadouts` con `backfill` automático en `user_inventory` y `user_loadouts` hacia `'proj_frank_bomb'`.
+- **Assets `/anatomy` (6 nuevos SVGs):**
+  - 3 tarjetas isométricas en `assets/parts-assets/parts/projectile/*.svg` (`scripts/generate-part-svgs.mjs`).
+  - 3 sprites de vuelo orientados hacia `+X` en `assets/parts-assets/sprites/projectile/*.svg` (`scripts/generate-character-sprites.mjs`).
+  - Subidos a Supabase Storage (`31/31` archivos totales en `parts-assets`) y desbloqueadas las `15/15` piezas activas para el usuario de prueba `eco`.
+
+### Dominio, Física Multi-Proyectil, UI, VFX y Audio
+- **Dominio e Infraestructura (`types.ts`, `partMapper.ts`, `statsCalculator.ts`, `combatEngine.ts`, `physicsEngine.ts`, `gameRoomHost.ts`, `cameraEngine.ts`, `partsRepository.ts`, `api/loadout/route.ts`):**
+  - Compatibilidad retroactiva 100% conservada para loadouts de 4 piezas (`unitary.test.ts`).
+  - Simulación multi-proyectil `MatchSnapshot.projectiles[]` con cascada de 3 sub-municiones para `cluster`, gravedad/velocidad escaladas por arquetipo, multiplicador de daño y seguimiento de cámara durante rebotes voltaicos.
+- **UI, Renderizador, VFX y Audio (`PartArtwork.tsx`, `TcgPartCard.tsx`, `lab/page.tsx`, `CreaturePreviewPanel.tsx`, `menu/page.tsx`, `creatureRenderer.ts`, `spriteCache.ts`, `vfxEngine.ts`, `soundEngine.ts`, `ArenaCanvas.tsx`, `arena/[code]/page.tsx`):**
+  - 5.ª pestaña **Proyectil** en Victor's Lab, vista de munición sostenida en la garra/muzzle del robot, predicción de arco de puntería según `speedScale`/`gravityScale`, estelas y explosiones diferenciadas por arquetipo y audio Web Audio específico.
+
+### Resultados de Verificación — Worktree 3 (2026-11-30)
+- `supabase link --project-ref tgsoflrcoezgmoopnzdi --yes` + `supabase db push --yes`: **OK**.
+- `node --env-file=.env.local scripts/upload-part-assets.mjs`: **31/31 assets subidos** a `parts-assets`.
+- `pnpm test` (`vitest run`): **35/35 pruebas unitarias en verde** (`unitary.test.ts`: 13, `domain.test.ts`: 22).
+- `pnpm exec tsc --noEmit`: **0 errores de tipos**.
+- `pnpm run lint` (`eslint .`): **0 errores**.
+- `pnpm run build` (`next build`): **Compilación de producción exitosa (14/14 rutas)**.

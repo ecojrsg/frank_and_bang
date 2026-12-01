@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 20:57:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 20:56:00
+// @Last Modified time: 2026-11-30 21:51:00
 
 /**
  * Validation and mapping helpers for rows loaded from public.parts_catalog
@@ -29,15 +29,27 @@ const specialTraitSchema = z.object({
     "turn_time_bonus",
     "splash_resist_pct",
     "launch_speed_pct",
+    "cluster_split_count",
   ]),
   effectValue: z.number().positive(),
+});
+
+const projectileConfigSchema = z.object({
+  archetype: z.enum(["bomb", "missile", "cluster", "cluster_sub"]),
+  gravityScale: z.number().positive(),
+  speedScale: z.number().positive(),
+  blastRadius: z.number().positive(),
+  damageMultiplier: z.number().positive(),
+  clusterCount: z.number().int().min(0),
+  subBlastRadius: z.number().positive().optional(),
+  subDamageMultiplier: z.number().positive().optional(),
 });
 
 export const partCatalogRowSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9_]+$/),
     name: z.string().min(1),
-    slot: z.enum(["head", "torso", "arms", "legs"]),
+    slot: z.enum(["head", "torso", "arms", "legs", "projectile"]),
     rarity: z.enum(["normal", "rare", "unique"]),
     asset_path: z.string().min(1).nullable(),
     card_asset_path: z.string().min(1).nullable(),
@@ -48,6 +60,7 @@ export const partCatalogRowSchema = z
     def_delta: z.number().int(),
     mov_delta: z.number().int(),
     trait: specialTraitSchema.nullable(),
+    projectile_config: projectileConfigSchema.nullable().optional(),
     is_starter: z.boolean(),
     is_active: z.boolean(),
   })
@@ -130,6 +143,7 @@ export function mapCatalogRowToPart(
       movDelta: row.mov_delta,
     },
     trait: row.trait,
+    projectileConfig: row.projectile_config ?? null,
     isStarter: row.is_starter,
     isActive: row.is_active,
   };
@@ -144,6 +158,7 @@ export function groupPartsBySlot(parts: Part[]): Record<PartSlot, Part[]> {
     torso: [],
     arms: [],
     legs: [],
+    projectile: [],
   };
 
   for (const part of parts) {

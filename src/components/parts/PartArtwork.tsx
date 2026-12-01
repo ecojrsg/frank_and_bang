@@ -3,7 +3,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 21:03:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 23:36:00
+// @Last Modified time: 2026-11-30 21:54:00
 
 /**
  * Render a part or TCG card visual directly from the Supabase Storage
@@ -28,6 +28,7 @@ const SLOT_LABELS: Record<PartSlot, string> = {
   torso: "TORSO",
   arms: "BRAZOS",
   legs: "PIERNAS",
+  projectile: "PROYECTIL",
 };
 
 const RARITY_STROKE: Record<PartRarity, string> = {
@@ -117,6 +118,14 @@ export function PartArtwork({
             <rect x="68" y="32" width="12" height="32" />
             <rect x="34" y="64" width="22" height="8" />
             <rect x="64" y="64" width="22" height="8" />
+          </g>
+        )}
+        {slot === "projectile" && (
+          <g stroke={accent} strokeWidth="2.2" fill="#22242C">
+            <circle cx="56" cy="48" r="17" />
+            <rect x="64" y="25" width="10" height="8" />
+            <path d="M74 29 Q86 18 92 24" fill="none" />
+            <circle cx="93" cy="24" r="3" fill={accent} />
           </g>
         )}
       </svg>

@@ -1,14 +1,14 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 20:57:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 21:19:00
+// @Last Modified time: 2026-11-30 21:51:00
 
 /**
  * Core domain types for Frank and Bang.
  * Kept framework-free so domain logic remains pure and easy to test.
  */
 
-export type PartSlot = "head" | "torso" | "arms" | "legs";
+export type PartSlot = "head" | "torso" | "arms" | "legs" | "projectile";
 
 export type PartRarity = "normal" | "rare" | "unique";
 
@@ -33,7 +33,21 @@ export type TraitEffectType =
   | "blast_radius_pct"
   | "turn_time_bonus"
   | "splash_resist_pct"
-  | "launch_speed_pct";
+  | "launch_speed_pct"
+  | "cluster_split_count";
+
+export type ProjectileArchetype = "bomb" | "missile" | "cluster" | "cluster_sub";
+
+export interface ProjectileConfig {
+  archetype: ProjectileArchetype;
+  gravityScale: number;
+  speedScale: number;
+  blastRadius: number;
+  damageMultiplier: number;
+  clusterCount: number;
+  subBlastRadius?: number;
+  subDamageMultiplier?: number;
+}
 
 export interface SpecialTrait {
   id: string;
@@ -64,6 +78,7 @@ export interface Part {
   description: string;
   modifiers: StatModifier;
   trait: SpecialTrait | null;
+  projectileConfig?: ProjectileConfig | null;
   isStarter: boolean;
   isActive: boolean;
 }
@@ -73,6 +88,7 @@ export interface Loadout {
   torso: Part;
   arms: Part;
   legs: Part;
+  projectile?: Part;
 }
 
 export interface CreatureAppearance {
@@ -88,6 +104,11 @@ export interface CreatureAppearance {
   torsoSpriteUrl?: string | null;
   armsSpriteUrl?: string | null;
   legsSpriteUrl?: string | null;
+  projectileId?: string;
+  projectileName?: string;
+  projectileRarity?: PartRarity;
+  projectileSpriteUrl?: string | null;
+  projectileConfig?: ProjectileConfig | null;
 }
 
 export interface CreatureStats {
@@ -135,6 +156,7 @@ export interface FighterState {
 }
 
 export interface GrenadeProjectile {
+  id?: string;
   x: number;
   y: number;
   vx: number;
@@ -142,6 +164,14 @@ export interface GrenadeProjectile {
   blastRadius: number;
   ownerPlayerId: string;
   attackerAtk: number;
+  projectilePartId?: string;
+  archetype?: ProjectileArchetype;
+  gravityScale?: number;
+  damageMultiplier?: number;
+  clusterCount?: number;
+  subBlastRadius?: number;
+  subDamageMultiplier?: number;
+  spriteUrl?: string | null;
 }
 
 export interface DamageEvent {
@@ -156,6 +186,7 @@ export interface ExplosionEvent {
   x: number;
   y: number;
   radius: number;
+  archetype?: ProjectileArchetype;
   damages: DamageEvent[];
 }
 
@@ -198,6 +229,7 @@ export interface MatchSnapshot {
   teams: Record<TeamId, TeamConfig>;
   fighters: FighterState[];
   projectile: GrenadeProjectile | null;
+  projectiles?: GrenadeProjectile[];
   lastExplosion: ExplosionEvent | null;
   lastHazardDeath: HazardDeathEvent | null;
   winnerPlayerId: string | null;

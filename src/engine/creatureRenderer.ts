@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 22:00:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 21:06:30
+// @Last Modified time: 2026-11-30 21:54:00
 
 /**
  * Shared modular 2.5D Canvas creature renderer used in Victor's Laboratory,
@@ -42,8 +42,8 @@ const RARITY_ACCENT: Record<PartRarity, string> = {
 };
 
 /**
- * Build a compact serializable CreatureAppearance from a 4-part Loadout,
- * preserving optional Supabase Storage sprite URLs for combat rendering.
+ * Build a compact serializable CreatureAppearance from a 4- or 5-part Loadout,
+ * preserving optional Supabase Storage sprite URLs & projectile configuration.
  */
 export function buildAppearanceFromLoadout(loadout: Loadout): CreatureAppearance {
   return {
@@ -59,6 +59,11 @@ export function buildAppearanceFromLoadout(loadout: Loadout): CreatureAppearance
     torsoSpriteUrl: loadout.torso.spriteUrl ?? null,
     armsSpriteUrl: loadout.arms.spriteUrl ?? null,
     legsSpriteUrl: loadout.legs.spriteUrl ?? null,
+    projectileId: loadout.projectile?.id ?? "proj_frank_bomb",
+    projectileName: loadout.projectile?.name ?? "Bomba Frankenstein",
+    projectileRarity: loadout.projectile?.rarity ?? "normal",
+    projectileSpriteUrl: loadout.projectile?.spriteUrl ?? null,
+    projectileConfig: loadout.projectile?.projectileConfig ?? null,
   };
 }
 
@@ -514,19 +519,44 @@ function drawFrontAimingArm(
     );
   }
 
-  // Held grenade / muzzle payload glow aligned with CREATURE_RIG.muzzleOffset.
-  const pulse = 0.78 + Math.sin(timeSec * 6) * 0.2;
+  // Held projectile sprite or procedural muzzle warhead aligned with CREATURE_RIG.muzzleOffset.
   const muzzleX = CREATURE_RIG.muzzleOffset.x;
-  ctx.beginPath();
-  ctx.arc(muzzleX, 0, 3.6, 0, Math.PI * 2);
-  ctx.fillStyle =
-    appearance.armsRarity === "unique"
-      ? `rgba(82, 255, 46, ${pulse.toFixed(2)})`
-      : "#EB9C5C";
-  ctx.fill();
-  ctx.strokeStyle = "#141418";
-  ctx.lineWidth = 1;
-  ctx.stroke();
+  const projSprite = getCachedSprite(appearance.projectileSpriteUrl);
+  const archetype = appearance.projectileConfig?.archetype ?? "bomb";
+
+  if (projSprite) {
+    ctx.drawImage(projSprite, muzzleX - 9, -6, 18, 12);
+  } else if (archetype === "missile") {
+    ctx.fillStyle = "#D47E3F";
+    ctx.strokeStyle = "#ECEAE4";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(muzzleX - 6, -3);
+    ctx.lineTo(muzzleX + 4, -3);
+    ctx.lineTo(muzzleX + 8, 0);
+    ctx.lineTo(muzzleX + 4, 3);
+    ctx.lineTo(muzzleX - 6, 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (archetype === "cluster") {
+    const pulse = 0.78 + Math.sin(timeSec * 8) * 0.22;
+    ctx.fillStyle = `rgba(82, 255, 46, ${pulse.toFixed(2)})`;
+    ctx.strokeStyle = "#ECEAE4";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(muzzleX, 0, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.arc(muzzleX, 0, 3.8, 0, Math.PI * 2);
+    ctx.fillStyle = "#EB9C5C";
+    ctx.fill();
+    ctx.strokeStyle = "#141418";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
 
   ctx.restore();
 }

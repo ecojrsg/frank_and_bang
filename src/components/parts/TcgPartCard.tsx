@@ -3,7 +3,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 21:03:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 23:36:00
+// @Last Modified time: 2026-11-30 21:54:00
 
 /**
  * Collectible bio-industrial TCG specimen card with 3D flip reveal, sharp
@@ -53,6 +53,14 @@ const SLOT_NAMES: Record<PartSlot, string> = {
   torso: "Torso",
   arms: "Brazos",
   legs: "Piernas",
+  projectile: "Proyectil",
+};
+
+const ARCHETYPE_LABELS: Record<string, string> = {
+  bomb: "Bomba",
+  missile: "Misil",
+  cluster: "Racimo ×3",
+  cluster_sub: "Sub-carga",
 };
 
 /**
@@ -194,6 +202,18 @@ export function TcgPartCard({
               {formatDelta("MOV", part.modifiers.movDelta, 5)}
             </span>
           </div>
+
+          {part.projectileConfig && (
+            <div className="mt-2 flex items-center justify-between border border-[#3A3D4A] bg-[#15151A] px-2 py-1 font-mono text-[10px] font-bold tabular-nums">
+              <span className="text-[#EB9C5C]">
+                {ARCHETYPE_LABELS[part.projectileConfig.archetype] ?? "Munición"}
+              </span>
+              <span className="text-[#52FF2E]">
+                R:{part.projectileConfig.blastRadius}px ·{" "}
+                {Math.round(part.projectileConfig.damageMultiplier * 100)}% DMG
+              </span>
+            </div>
+          )}
 
           {part.trait && (
             <div className="mt-2 border border-[#D47E3F]/50 bg-[#D47E3F]/10 px-2 py-1 font-mono text-[10px] text-[#EB9C5C]">

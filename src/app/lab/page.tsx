@@ -3,10 +3,10 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 21:03:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 23:36:00
+// @Last Modified time: 2026-11-30 21:54:00
 
 /**
- * Victor's Laboratory: modular 4-slot creature assembler styled as a sharp
+ * Victor's Laboratory: modular 5-slot creature & projectile assembler styled as a
  * bio-industrial technical sheet with live dual canvas preview and stats.
  */
 
@@ -27,6 +27,7 @@ const SLOT_TABS: { slot: PartSlot; label: string }[] = [
   { slot: "torso", label: "Torso" },
   { slot: "arms", label: "Brazos" },
   { slot: "legs", label: "Piernas" },
+  { slot: "projectile", label: "Proyectil" },
 ];
 
 export default function LabPage() {
@@ -77,6 +78,7 @@ export default function LabPage() {
           torsoPartId: draft.torso.id,
           armsPartId: draft.arms.id,
           legsPartId: draft.legs.id,
+          projectilePartId: draft.projectile?.id,
         }),
       });
       const data = (await res.json()) as { error?: string };
@@ -145,6 +147,9 @@ export default function LabPage() {
               <div className="grid grid-cols-2 gap-px bg-[#2B2D38]">
                 {SLOT_TABS.map(({ slot, label }) => {
                   const equipped = draft[slot];
+                  if (!equipped) {
+                    return null;
+                  }
                   const isSelected = activeSlot === slot;
                   return (
                     <button
@@ -152,6 +157,8 @@ export default function LabPage() {
                       type="button"
                       onClick={() => setActiveSlot(slot)}
                       className={`p-2.5 text-left transition ${
+                        slot === "projectile" ? "col-span-2" : ""
+                      } ${
                         isSelected
                           ? "bg-[#1B1C22] ring-1 ring-inset ring-[#52FF2E]"
                           : "bg-[#15151A] hover:bg-[#1B1C22]"
@@ -208,6 +215,25 @@ export default function LabPage() {
                     {Math.max(1, liveStats.attack - 5)} DMG
                   </strong>
                 </p>
+                {draft.projectile?.projectileConfig && (
+                  <div className="mt-2 border-t border-[#2B2D38] pt-2 font-mono text-[11px] text-[#B0AEA6] tabular-nums">
+                    Munición:{" "}
+                    <strong className="text-[#EB9C5C]">
+                      {draft.projectile.name}
+                    </strong>{" "}
+                    · Radio {draft.projectile.projectileConfig.blastRadius}px ·
+                    Daño{" "}
+                    {Math.round(
+                      draft.projectile.projectileConfig.damageMultiplier * 100
+                    )}
+                    %
+                    {draft.projectile.projectileConfig.clusterCount > 0
+                      ? ` · Divide en ${draft.projectile.projectileConfig.clusterCount}`
+                      : ` · Gravedad ${Math.round(
+                          draft.projectile.projectileConfig.gravityScale * 100
+                        )}%`}
+                  </div>
+                )}
               </div>
 
               {liveStats.activeTraits.length > 0 && (
@@ -269,7 +295,7 @@ export default function LabPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 {partsForSlot.map((part) => {
                   const owned = ownedSet.has(part.id);
-                  const equipped = draft[part.slot].id === part.id;
+                  const equipped = draft[part.slot]?.id === part.id;
                   return (
                     <button
                       key={part.id}

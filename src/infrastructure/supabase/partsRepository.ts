@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 21:00:30
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 20:56:00
+// @Last Modified time: 2026-11-30 21:52:00
 
 /**
  * Supabase repository for public.parts_catalog, player profiles, inventory,
@@ -48,7 +48,7 @@ export async function fetchActiveParts(supabase: SupabaseClient): Promise<Part[]
   const { data, error } = await supabase
     .from("parts_catalog")
     .select(
-      "id, name, slot, rarity, asset_path, card_asset_path, sprite_asset_path, description, hp_delta, atk_delta, def_delta, mov_delta, trait, is_starter, is_active"
+      "id, name, slot, rarity, asset_path, card_asset_path, sprite_asset_path, description, hp_delta, atk_delta, def_delta, mov_delta, trait, projectile_config, is_starter, is_active"
     )
     .eq("is_active", true)
     .order("slot", { ascending: true })
@@ -62,7 +62,7 @@ export async function fetchActiveParts(supabase: SupabaseClient): Promise<Part[]
 }
 
 /**
- * Extract one starter part per anatomical slot from an active catalog.
+ * Extract one starter part per slot (body + projectile) from an active catalog.
  */
 function resolveStarterPartsBySlot(catalog: Part[]): Record<PartSlot, Part> {
   const findStarter = (slot: PartSlot): Part => {
@@ -80,6 +80,7 @@ function resolveStarterPartsBySlot(catalog: Part[]): Record<PartSlot, Part> {
     torso: findStarter("torso"),
     arms: findStarter("arms"),
     legs: findStarter("legs"),
+    projectile: findStarter("projectile"),
   };
 }
 
@@ -143,6 +144,7 @@ export async function ensurePlayerBootstrap(
     starters.torso,
     starters.arms,
     starters.legs,
+    starters.projectile,
   ];
 
   // Ensure every starter part exists in inventory without duplicating quantities.
@@ -182,6 +184,7 @@ export async function ensurePlayerBootstrap(
       torso_part_id: starters.torso.id,
       arms_part_id: starters.arms.id,
       legs_part_id: starters.legs.id,
+      projectile_part_id: starters.projectile.id,
     });
     if (loadoutError) {
       throw new Error(`Failed to initialize loadout: ${loadoutError.message}`);
@@ -217,7 +220,7 @@ export async function fetchPlayerFullState(
         .eq("user_id", user.id),
       supabase
         .from("user_loadouts")
-        .select("head_part_id, torso_part_id, arms_part_id, legs_part_id")
+        .select("head_part_id, torso_part_id, arms_part_id, legs_part_id, projectile_part_id")
         .eq("user_id", user.id)
         .single(),
     ]);
@@ -241,6 +244,9 @@ export async function fetchPlayerFullState(
     torso: byId.get(loadoutRow.torso_part_id as string) ?? starters.torso,
     arms: byId.get(loadoutRow.arms_part_id as string) ?? starters.arms,
     legs: byId.get(loadoutRow.legs_part_id as string) ?? starters.legs,
+    projectile:
+      byId.get((loadoutRow.projectile_part_id as string | undefined) ?? "") ??
+      starters.projectile,
   };
 
   return {
