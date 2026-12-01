@@ -122,3 +122,14 @@ El usuario solicitó tres evoluciones mayores sobre el MVP de **Frank and Bang**
 - `pnpm exec tsc --noEmit`: **0 errores de tipos**.
 - `pnpm run lint` (`eslint .`): **0 errores**.
 - `pnpm run build` (`next build`): **Compilación de producción exitosa (14/14 rutas)**.
+- **Integración local a `main`:** aprobada por el usuario e integrada mediante `git merge --no-ff feat/projectile-parts` (commit `b7dd308`, sin `git push`).
+
+---
+
+## 6. Cierre de la Hoja de Ruta en 3 Worktrees
+
+- **Worktree 1 (`feat/anatomy-characters`)** → integrado en `main` (`71d7769`).
+- **Worktree 2 (`feat/worms-dynamic-maps`)** → integrado en `main` (`8b2227a`).
+- **Worktree 3 (`feat/projectile-parts`)** → integrado en `main` (`b7dd308`).
+- **Estado en Supabase remoto (`tgsoflrcoezgmoopnzdi`):** todas las migraciones (`20261130000001_character_sprites.sql` y `20261130000002_projectile_slot.sql`) aplicadas, `31/31` assets publicados en `parts-assets` y `15/15` piezas activas desbloqueadas para el usuario `eco`.
+- **Pendientes opcionales fuera de este alcance:** revisar/commitear los cambios locales previos de `presentacion/index.html`, hacer `git push` cuando el equipo decida publicar al remoto y (opcional) ejecutar `design-balance-auditor`.
