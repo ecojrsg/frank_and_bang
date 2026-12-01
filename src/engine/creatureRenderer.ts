@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 22:00:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 21:00:00
+// @Last Modified time: 2026-11-30 21:06:30
 
 /**
  * Shared modular 2.5D Canvas creature renderer used in Victor's Laboratory,
@@ -108,11 +108,11 @@ function drawProceduralLegsFallback(
       ctx.strokeStyle = accent;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(side, -20);
-      ctx.lineTo(side - 3, -15);
-      ctx.lineTo(side + 3, -10);
-      ctx.lineTo(side - 3, -5);
-      ctx.lineTo(side + footShift, -1.5);
+      ctx.moveTo(side, -18);
+      ctx.lineTo(side - 3, -13.5);
+      ctx.lineTo(side + 3, -9);
+      ctx.lineTo(side - 3, -4.5);
+      ctx.lineTo(side + footShift, -1);
       ctx.stroke();
 
       ctx.fillStyle = "#1B1C22";
@@ -131,8 +131,8 @@ function drawProceduralLegsFallback(
       ctx.fillStyle = "#1E2028";
       ctx.strokeStyle = accent;
       ctx.lineWidth = 1.8;
-      ctx.fillRect(side - 4, -21, 8, 16);
-      ctx.strokeRect(side - 4, -21, 8, 16);
+      ctx.fillRect(side - 4, -18, 8, 14);
+      ctx.strokeRect(side - 4, -18, 8, 14);
       ctx.fillStyle = accent;
       ctx.fillRect(side - 6 + footShift, -4 + pistonPulse * 0.3, 12, 4);
     }
@@ -143,10 +143,10 @@ function drawProceduralLegsFallback(
   ctx.strokeStyle = "#8E8D86";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(-4, -21);
-  ctx.lineTo(-7 - stride, -2.5);
-  ctx.moveTo(4, -21);
-  ctx.lineTo(7 + stride, -2.5);
+  ctx.moveTo(-4, -18);
+  ctx.lineTo(-7 - stride, -2);
+  ctx.moveTo(4, -18);
+  ctx.lineTo(7 + stride, -2);
   ctx.stroke();
 
   ctx.fillStyle = "#22242C";
@@ -202,14 +202,14 @@ function drawProceduralTorsoFallback(
     ctx.strokeStyle = accent;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(-12, -41, 24, 21, 4);
+    ctx.roundRect(-12, -38, 24, 21, 4);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = "#4A4D5C";
-    ctx.fillRect(-10, -46, 4, 6);
+    ctx.fillRect(-10, -43, 4, 6);
     ctx.beginPath();
-    ctx.arc(2, -30, 4.5, 0, Math.PI * 2);
+    ctx.arc(2, -27, 4.5, 0, Math.PI * 2);
     ctx.fillStyle = "#D47E3F";
     ctx.fill();
     ctx.strokeStyle = "#EB9C5C";
@@ -224,16 +224,16 @@ function drawProceduralTorsoFallback(
     ctx.strokeStyle = accent;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(-13, -41);
-    ctx.lineTo(13, -41);
-    ctx.lineTo(10, -20);
-    ctx.lineTo(-10, -20);
+    ctx.moveTo(-13, -38);
+    ctx.lineTo(13, -38);
+    ctx.lineTo(10, -17);
+    ctx.lineTo(-10, -17);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(2, -30, 5.2, 0, Math.PI * 2);
+    ctx.arc(2, -27, 5.2, 0, Math.PI * 2);
     ctx.fillStyle = `rgba(82, 255, 46, ${glow.toFixed(2)})`;
     ctx.fill();
     ctx.strokeStyle = "#ECEAE4";
@@ -247,13 +247,13 @@ function drawProceduralTorsoFallback(
   ctx.strokeStyle = rarity === "normal" ? teamColor : accent;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(-10, -40, 20, 20, 4);
+  ctx.roundRect(-10, -38, 20, 21, 4);
   ctx.fill();
   ctx.stroke();
 
   ctx.strokeStyle = "#B0AEA6";
   ctx.lineWidth = 1.4;
-  for (const ry of [-35, -30, -25]) {
+  for (const ry of [-33, -28, -23]) {
     ctx.beginPath();
     ctx.moveTo(-6, ry);
     ctx.lineTo(6, ry);
@@ -290,8 +290,25 @@ function drawTorsoModule(
   ctx.fillStyle = teamColor;
   ctx.strokeStyle = "#141418";
   ctx.lineWidth = 1;
-  ctx.fillRect(-3, -24, 7, 3.5);
-  ctx.strokeRect(-3, -24, 7, 3.5);
+  ctx.fillRect(-3, -25, 7, 3.5);
+  ctx.strokeRect(-3, -25, 7, 3.5);
+  ctx.restore();
+}
+
+/**
+ * Draw a machined graphite & copper neck piston/collar joining torso to head.
+ */
+function drawNeckCollar(ctx: CanvasRenderingContext2D) {
+  const { x: neckX } = CREATURE_RIG.neck;
+  ctx.save();
+  ctx.fillStyle = "#22242C";
+  ctx.strokeStyle = "#4A4D5C";
+  ctx.lineWidth = 1.2;
+  ctx.fillRect(neckX - 3.5, -42, 7, 6);
+  ctx.strokeRect(neckX - 3.5, -42, 7, 6);
+
+  ctx.fillStyle = "#D47E3F";
+  ctx.fillRect(neckX - 4.5, -39.5, 9, 2);
   ctx.restore();
 }
 
@@ -579,14 +596,14 @@ export function drawAssembledCreature(
   // Ground contact shadow + subtle team color ring.
   ctx.fillStyle = "rgba(10, 11, 15, 0.55)";
   ctx.beginPath();
-  ctx.ellipse(0, 0, 16, 4.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0.5, 16, 4.2, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.strokeStyle = teamColor;
   ctx.lineWidth = 1.2;
   ctx.globalAlpha = isActiveTurn ? 0.85 : 0.4;
   ctx.beginPath();
-  ctx.ellipse(0, 0, 17, 4.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0.5, 17, 4.6, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.globalAlpha = 1;
 
@@ -597,9 +614,9 @@ export function drawAssembledCreature(
     ctx.strokeStyle = "#141418";
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(0, -72 + bob);
-    ctx.lineTo(-6, -81 + bob);
-    ctx.lineTo(6, -81 + bob);
+    ctx.moveTo(0, -66 + bob);
+    ctx.lineTo(-6, -75 + bob);
+    ctx.lineTo(6, -75 + bob);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -621,6 +638,7 @@ export function drawAssembledCreature(
   ctx.translate(0, pose.breatheY + pose.jumpSquashY);
   drawRearStabilizerArm(ctx, pose.walkCycle);
   drawTorsoModule(ctx, appearance, teamColor, timeSec);
+  drawNeckCollar(ctx);
   drawHeadModule(ctx, appearance, pose.headTiltRad, timeSec);
   drawFrontAimingArm(
     ctx,
@@ -638,18 +656,18 @@ export function drawAssembledCreature(
     const barWidth = 56;
     const hpRatio = Math.max(0, Math.min(1, hp / maxHp));
     ctx.fillStyle = "rgba(20, 20, 24, 0.9)";
-    ctx.fillRect(-barWidth / 2 - 1, -72, barWidth + 2, 7);
+    ctx.fillRect(-barWidth / 2 - 1, -65, barWidth + 2, 7);
     ctx.strokeStyle = "rgba(212, 126, 63, 0.55)";
     ctx.lineWidth = 1;
-    ctx.strokeRect(-barWidth / 2 - 1, -72, barWidth + 2, 7);
+    ctx.strokeRect(-barWidth / 2 - 1, -65, barWidth + 2, 7);
 
     ctx.fillStyle = hpRatio > 0.35 ? teamColor : "#E84A5F";
-    ctx.fillRect(-barWidth / 2, -71, barWidth * hpRatio, 5);
+    ctx.fillRect(-barWidth / 2, -64, barWidth * hpRatio, 5);
 
     ctx.fillStyle = "#ECEAE4";
     ctx.font = "bold 11px monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`${displayName} (${hp})`, 0, -76);
+    ctx.fillText(`${displayName} (${hp})`, 0, -69);
   }
 
   ctx.restore();

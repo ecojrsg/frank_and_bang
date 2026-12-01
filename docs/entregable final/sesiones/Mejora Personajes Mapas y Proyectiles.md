@@ -51,3 +51,8 @@ El usuario solicitó tres evoluciones mayores sobre el MVP de **Frank and Bang**
 - `pnpm exec tsc --noEmit`: **0 errores de tipos**.
 - `pnpm run lint` (`eslint .`): **0 errores, 0 advertencias**.
 - `pnpm run build` (`next build`): **Compilación de producción exitosa (14/14 rutas)**.
+
+### Calibración de Anclajes y Uniones (`creatureRig.ts` + `creatureRenderer.ts`)
+- Tras revisión visual en vivo (`http://localhost:3001`), se midieron las cajas reales de los 12 sprites SVG (`legs` fondo en `72.5/84`, `torso` entre `25.2/104` y `90.3/104`, `head` cuello en `71/84`) y se recalibró `CREATURE_RIG` (`hip: -18`, `torso: -28`, `neck: -39.5`, `shoulderFront: (2, -33)`, `muzzleOffset: (23, 0)`) para eliminar la flotación sobre el suelo y sentar la cabeza directamente sobre los hombros.
+- Se añadió `drawNeckCollar` (pistón/collarín mecánico grafito-cobre entre torso y cuello) para garantizar continuidad física en inclinación de cabeza y respiración.
+- Re-verificado tras el ajuste: `pnpm test` (**30/30**), `pnpm exec tsc --noEmit` (**0 errores**), `pnpm run lint` (**0 errores**) y `pnpm run build` (**14/14 rutas**).

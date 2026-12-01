@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-30 20:58:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 20:58:00
+// @Last Modified time: 2026-11-30 21:06:30
 
 /**
  * Pure skeletal anchors, sprite placement boxes, and kinematic pose solver for
@@ -22,17 +22,17 @@ export interface SpriteBox {
 }
 
 export const CREATURE_RIG = {
-  hip: { x: 0, y: -22 } satisfies RigPoint,
-  torso: { x: 0, y: -31 } satisfies RigPoint,
-  neck: { x: 1, y: -48 } satisfies RigPoint,
-  shoulderFront: { x: 4, y: -36 } satisfies RigPoint,
-  shoulderRear: { x: -7, y: -35 } satisfies RigPoint,
-  muzzleOffset: { x: 24, y: 0 } satisfies RigPoint,
+  hip: { x: 0, y: -18 } satisfies RigPoint,
+  torso: { x: 0, y: -28 } satisfies RigPoint,
+  neck: { x: 1, y: -39.5 } satisfies RigPoint,
+  shoulderFront: { x: 2, y: -33 } satisfies RigPoint,
+  shoulderRear: { x: -9, y: -32 } satisfies RigPoint,
+  muzzleOffset: { x: 23, y: 0 } satisfies RigPoint,
   spriteBoxes: {
-    legs: { x: -16, y: -26, w: 32, h: 26 } satisfies SpriteBox,
-    torso: { x: -17, y: -45, w: 34, h: 32 } satisfies SpriteBox,
-    head: { x: -12, y: -67, w: 26, h: 23 } satisfies SpriteBox,
-    arms: { x: -6.5, y: -8.75, w: 35, h: 17.5 } satisfies SpriteBox,
+    legs: { x: -18, y: -23.5, w: 36, h: 27.5 } satisfies SpriteBox,
+    torso: { x: -19, y: -47, w: 38, h: 35 } satisfies SpriteBox,
+    head: { x: -13, y: -61, w: 28, h: 25.5 } satisfies SpriteBox,
+    arms: { x: -6.5, y: -9, w: 36, h: 18 } satisfies SpriteBox,
   },
 } as const;
 
