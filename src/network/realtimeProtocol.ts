@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 21:06:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 22:26:00
+// @Last Modified time: 2026-11-30 21:20:00
 
 /**
  * Typed Supabase Realtime Broadcast and Presence protocol for up to 4 players
@@ -12,6 +12,7 @@ import type { LobbyTeamsState } from "@/domain/teamLobby";
 import type {
   CreatureAppearance,
   CreatureStats,
+  MapArchetypeSelection,
   MatchSnapshot,
   PartRarity,
   PlayerCommand,
@@ -49,7 +50,8 @@ export interface SnapshotBroadcastMessage {
 export type LobbyActionMessage =
   | { type: "switch_team"; playerId: string; targetTeam: TeamId }
   | { type: "set_team_color"; teamId: TeamId; colorKey: TeamColorKey }
-  | { type: "set_team_name"; teamId: TeamId; name: string };
+  | { type: "set_team_name"; teamId: TeamId; name: string }
+  | { type: "set_map_archetype"; mapArchetype: MapArchetypeSelection };
 
 export interface LobbyStateMessage {
   lobby: LobbyTeamsState;

@@ -3,12 +3,13 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 21:06:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 21:02:00
+// @Last Modified time: 2026-11-30 21:26:00
 
 /**
- * Full-viewport HTML5 Canvas 2D engine for dynamically sized destructible Worms
- * battlefields featuring responsive 2K/ultrawide zoom, mouse-wheel zoom out/in,
- * dynamic Camera2D tracking, assembled 4-part creatures, VFX, and minimap.
+ * Full-viewport HTML5 Canvas 2D engine for 2D destructible Worms battlefields
+ * featuring responsive 2K/ultrawide zoom, mouse-wheel zoom out/in,
+ * dynamic Camera2D tracking, 3 Bio-Industrial parallax themes, animated
+ * radioactive acid hazard pool, assembled 2.5D creatures, VFX, and 2D minimap.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -25,13 +26,25 @@ import {
 } from "@/domain/cameraEngine";
 import { GRAVITY_PX_PER_SEC2, MAX_LAUNCH_SPEED, MIN_LAUNCH_SPEED } from "@/domain/physicsEngine";
 import { getTraitBonus } from "@/domain/statsCalculator";
+import {
+  ACID_HEIGHT_PX,
+  getTerrain2DForSnapshot,
+  type Terrain2DGrid,
+} from "@/domain/terrain2d";
 import type { FighterState, MatchSnapshot } from "@/domain/types";
 
 import { drawAssembledCreature } from "./creatureRenderer";
+import { computeCreaturePose } from "./creatureRig";
 import { soundEngine } from "./soundEngine";
+import {
+  drawAcidOcean,
+  drawParallaxThemeBackdrop,
+  TerrainCanvasRenderer,
+} from "./terrainTextures";
 import {
   createVfxState,
   drawVfx,
+  spawnAcidSplashVfx,
   spawnExplosionVfx,
   spawnProjectileTrail,
   stepVfx,
@@ -49,110 +62,7 @@ const MINIMAP_WIDTH = 220;
 const MINIMAP_HEIGHT = 90;
 
 /**
- * Draw layered parallax night sky, moon, stars, and distant lab silhouettes.
- */
-function drawParallaxBackdrop(
-  ctx: CanvasRenderingContext2D,
-  viewW: number,
-  viewH: number,
-  camX: number,
-  camY: number
-) {
-  const sky = ctx.createLinearGradient(0, 0, 0, viewH);
-  sky.addColorStop(0, "#0F1015");
-  sky.addColorStop(0.58, "#181A22");
-  sky.addColorStop(1, "#241E1A");
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, viewW, viewH);
-
-  // Subtle parallax bio-green moon & copper-tinted atmospheric particles.
-  const moonX = viewW * 0.78 - camX * 0.06;
-  const moonY = Math.max(70, viewH * 0.18 - camY * 0.04);
-  ctx.fillStyle = "rgba(82, 255, 46, 0.1)";
-  ctx.beginPath();
-  ctx.arc(moonX, moonY, 46, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(236, 234, 228, 0.74)";
-  ctx.beginPath();
-  ctx.arc(moonX, moonY, 26, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = "rgba(212, 126, 63, 0.36)";
-  for (let i = 0; i < 60; i++) {
-    const sx = ((i * 157 + 41) % 2400) - camX * 0.12;
-    const sy = ((i * 89 + 29) % 520) - camY * 0.08;
-    if (sx >= 0 && sx <= viewW && sy >= 0 && sy <= viewH) {
-      ctx.fillRect(sx, sy, i % 4 === 0 ? 2.2 : 1.4, i % 4 === 0 ? 2.2 : 1.4);
-    }
-  }
-
-  // Distant industrial lab spire silhouettes with subtle copper edge trim.
-  ctx.fillStyle = "rgba(20, 21, 27, 0.82)";
-  ctx.strokeStyle = "rgba(212, 126, 63, 0.22)";
-  ctx.lineWidth = 1;
-  for (let idx = 0; idx < 10; idx++) {
-    const towerX = idx * 320 - (camX * 0.25) % 320;
-    const towerH = 110 + ((idx * 47) % 85);
-    ctx.fillRect(towerX, viewH - towerH, 86, towerH);
-    ctx.strokeRect(towerX, viewH - towerH, 86, towerH);
-    ctx.beginPath();
-    ctx.moveTo(towerX - 6, viewH - towerH);
-    ctx.lineTo(towerX + 43, viewH - towerH - 34);
-    ctx.lineTo(towerX + 92, viewH - towerH);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
-/**
- * Draw the visible slice of the destructible terrain polygon.
- */
-function drawWorldTerrain(
-  ctx: CanvasRenderingContext2D,
-  heightMap: number[],
-  worldW: number,
-  worldH: number,
-  camX: number,
-  camY: number,
-  viewW: number,
-  viewH: number
-) {
-  if (heightMap.length === 0) {
-    return;
-  }
-
-  const startX = Math.max(0, Math.floor(camX) - 4);
-  const endX = Math.min(worldW - 1, Math.ceil(camX + viewW) + 4);
-  const bottomY = Math.max(worldH, camY + viewH + 140);
-
-  ctx.beginPath();
-  ctx.moveTo(startX, bottomY);
-  for (let x = startX; x <= endX; x++) {
-    ctx.lineTo(x, heightMap[x]);
-  }
-  ctx.lineTo(endX, bottomY);
-  ctx.closePath();
-
-  const soil = ctx.createLinearGradient(0, worldH * 0.35, 0, worldH);
-  soil.addColorStop(0, "#2E313B");
-  soil.addColorStop(0.45, "#1E2027");
-  soil.addColorStop(1, "#131419");
-  ctx.fillStyle = soil;
-  ctx.fill();
-
-  // Radioactive bio-green crust highlights carved explosion craters sharply.
-  ctx.beginPath();
-  ctx.moveTo(startX, heightMap[startX]);
-  for (let x = startX + 1; x <= endX; x++) {
-    ctx.lineTo(x, heightMap[x]);
-  }
-  ctx.strokeStyle = "#52FF2E";
-  ctx.lineWidth = 4.5;
-  ctx.stroke();
-}
-
-/**
- * Draw dotted parabolic trajectory preview from the active aiming arm.
+ * Draw dotted parabolic trajectory preview from the active aiming muzzle.
  */
 function drawAimPreview(
   ctx: CanvasRenderingContext2D,
@@ -167,8 +77,12 @@ function drawAimPreview(
   const radians = (fighter.aimAngleDeg * Math.PI) / 180;
   const vx = Math.cos(radians) * speed * fighter.facing;
   const vy = -Math.sin(radians) * speed;
-  const startX = fighter.x + fighter.facing * 18;
-  const startY = fighter.y - 32;
+  const pose = computeCreaturePose({
+    timeSec: 0,
+    aimAngleDeg: fighter.aimAngleDeg,
+  });
+  const startX = fighter.x + fighter.facing * pose.muzzleLocal.x;
+  const startY = fighter.y + pose.muzzleLocal.y;
 
   ctx.fillStyle = chargePower > 0 ? "#EB9C5C" : "rgba(236, 234, 228, 0.72)";
   for (let step = 1; step <= 10; step++) {
@@ -182,11 +96,13 @@ function drawAimPreview(
 }
 
 /**
- * Draw the tactical minimap corner overlay showing terrain, fighters, and camera.
+ * Draw the tactical minimap corner overlay showing 2D terrain islands,
+ * fighters, acid pool, and camera viewport.
  */
 function drawMinimap(
   ctx: CanvasRenderingContext2D,
   snapshot: MatchSnapshot,
+  grid: Terrain2DGrid,
   camera: CameraState,
   viewW: number,
   viewH: number
@@ -198,15 +114,31 @@ function drawMinimap(
   ctx.fillStyle = "rgba(19, 20, 24, 0.92)";
   ctx.fillRect(0, 0, MINIMAP_WIDTH, MINIMAP_HEIGHT);
 
-  ctx.beginPath();
-  ctx.moveTo(0, MINIMAP_HEIGHT);
-  for (let x = 0; x < snapshot.heightMap.length; x += 12) {
-    ctx.lineTo(x * scaleX, snapshot.heightMap[x] * scaleY);
+  // Sample 2D grid cells onto minimap.
+  ctx.fillStyle = "#343746";
+  const colStep = Math.max(1, Math.floor(grid.cols / 110));
+  const rowStep = Math.max(1, Math.floor(grid.rows / 45));
+  const cellW = Math.max(1.8, colStep * grid.cellSize * scaleX + 0.4);
+  const cellH = Math.max(1.8, rowStep * grid.cellSize * scaleY + 0.4);
+
+  for (let r = 0; r < grid.rows; r += rowStep) {
+    const rowOffset = r * grid.cols;
+    for (let c = 0; c < grid.cols; c += colStep) {
+      if (grid.cells[rowOffset + c] === 1) {
+        ctx.fillRect(
+          c * grid.cellSize * scaleX,
+          r * grid.cellSize * scaleY,
+          cellW,
+          cellH
+        );
+      }
+    }
   }
-  ctx.lineTo(MINIMAP_WIDTH, MINIMAP_HEIGHT);
-  ctx.closePath();
-  ctx.fillStyle = "#2E313B";
-  ctx.fill();
+
+  // Acid pool bar at bottom of minimap.
+  const acidH = Math.max(3, ACID_HEIGHT_PX * scaleY);
+  ctx.fillStyle = "rgba(82, 255, 46, 0.55)";
+  ctx.fillRect(0, MINIMAP_HEIGHT - acidH, MINIMAP_WIDTH, acidH);
 
   for (const fighter of snapshot.fighters) {
     if (fighter.hp <= 0) {
@@ -261,6 +193,7 @@ export function ArenaCanvas({
   const viewportRef = useRef({ width: 1280, height: 720 });
   const cameraRef = useRef<CameraState | null>(null);
   const vfxRef = useRef(createVfxState());
+  const terrainRendererRef = useRef<TerrainCanvasRenderer | null>(null);
   const recoilMapRef = useRef<Map<string, number>>(new Map());
   const lastShotKeyRef = useRef<string | null>(null);
   const dragRef = useRef<{ active: boolean; lastX: number; lastY: number }>({
@@ -389,12 +322,18 @@ export function ArenaCanvas({
         );
       }
 
-      // Detect newly resolved explosion once to trigger VFX & audio.
+      // Detect newly resolved explosion or acid death once to trigger VFX & audio.
       const explosion = snap.lastExplosion;
       if (explosion && explosion.explosionId > vfxRef.current.lastExplosionId) {
         spawnExplosionVfx(vfxRef.current, explosion);
         const directHit = explosion.damages.some((d) => d.directHit);
         soundEngine.playExplosion(directHit);
+      }
+
+      const hazardDeath = snap.lastHazardDeath;
+      if (hazardDeath && hazardDeath.eventId > vfxRef.current.lastHazardDeathId) {
+        spawnAcidSplashVfx(vfxRef.current, hazardDeath);
+        soundEngine.playAcidSplash();
       }
 
       if (snap.phase === "projectile" && snap.projectile) {
@@ -430,9 +369,16 @@ export function ArenaCanvas({
       );
       stepVfx(vfxRef.current, dt);
 
+      const terrainGrid = getTerrain2DForSnapshot(snap);
+      if (!terrainRendererRef.current) {
+        terrainRendererRef.current = new TerrainCanvasRenderer();
+      }
+      terrainRendererRef.current.sync(terrainGrid, snap.craters);
+
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext("2d");
       if (canvas && ctx) {
+        const timeSec = nowMs / 1000;
         const dpr = canvas.width / screenW;
         const cam = cameraRef.current;
         const shakeX =
@@ -447,25 +393,35 @@ export function ArenaCanvas({
         ctx.save();
         ctx.scale(dpr, dpr);
 
-        drawParallaxBackdrop(ctx, screenW, screenH, cam.x, cam.y);
+        drawParallaxThemeBackdrop(
+          ctx,
+          snap.mapTheme,
+          screenW,
+          screenH,
+          cam.x,
+          cam.y,
+          timeSec
+        );
 
         // Enter zoomed world-space camera transform for ultrawide/2K support.
         ctx.save();
         ctx.scale(zoom, zoom);
         ctx.translate(-cam.x + shakeX, -cam.y + shakeY);
 
-        drawWorldTerrain(
+        terrainRendererRef.current.draw(
           ctx,
-          snap.heightMap,
+          snap.terrainWidth,
+          snap.terrainHeight
+        );
+        drawAcidOcean(
+          ctx,
           snap.terrainWidth,
           snap.terrainHeight,
           cam.x,
-          cam.y,
           effW,
-          effH
+          timeSec
         );
 
-        const timeSec = nowMs / 1000;
         for (const fighter of snap.fighters) {
           const isTurn =
             snap.phase === "aiming" && snap.activePlayerId === fighter.playerId;
@@ -515,7 +471,7 @@ export function ArenaCanvas({
 
         const miniCtx = minimapRef.current?.getContext("2d");
         if (miniCtx) {
-          drawMinimap(miniCtx, snap, cam, effW, effH);
+          drawMinimap(miniCtx, snap, terrainGrid, cam, effW, effH);
         }
       }
 

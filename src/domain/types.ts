@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 20:57:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 20:56:00
+// @Last Modified time: 2026-11-30 21:19:00
 
 /**
  * Core domain types for Frank and Bang.
@@ -159,6 +159,27 @@ export interface ExplosionEvent {
   damages: DamageEvent[];
 }
 
+export type MapArchetype = "floating_islands" | "double_deck" | "cavern_canyon";
+
+export type MapArchetypeSelection = "random" | MapArchetype;
+
+export type MapTheme = "copper_foundry" | "voltaic_storm" | "radioactive_silo";
+
+export interface TerrainCrater {
+  x: number;
+  y: number;
+  radius: number;
+}
+
+export interface HazardDeathEvent {
+  eventId: number;
+  playerId: string;
+  displayName: string;
+  x: number;
+  y: number;
+  cause: "acid" | "out_of_bounds";
+}
+
 export type MatchPhase = "waiting" | "aiming" | "projectile" | "finished";
 
 export interface MatchSnapshot {
@@ -167,13 +188,18 @@ export interface MatchSnapshot {
   turnNumber: number;
   activePlayerId: string;
   turnSecondsLeft: number;
+  terrainSeed: number;
+  mapArchetype: MapArchetype;
+  mapTheme: MapTheme;
   terrainWidth: number;
   terrainHeight: number;
+  craters: TerrainCrater[];
   heightMap: number[];
   teams: Record<TeamId, TeamConfig>;
   fighters: FighterState[];
   projectile: GrenadeProjectile | null;
   lastExplosion: ExplosionEvent | null;
+  lastHazardDeath: HazardDeathEvent | null;
   winnerPlayerId: string | null;
   winnerTeamId: TeamId | null;
 }

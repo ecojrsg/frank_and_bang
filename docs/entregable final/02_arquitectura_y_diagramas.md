@@ -363,6 +363,17 @@ flowchart LR
   - Ajusta el factor de zoom `max(screenW / 1120, screenH / 620, 1)` para que, incluso en monitores ultrawide 2K (`2560×1080` o `3440×1440`) o 4K, el encuadre por defecto nunca supere `1120 × 620` unidades del mundo: solo se enfoca al atacante en turno.
   - Con la **rueda del ratón**, el jugador puede hacer *zoom out* / *zoom in* suavizado (`zoomFactor` → `targetZoomFactor`) para localizar a los demás jugadores; el límite inferior queda acotado a `max(screenW / worldW, screenH / worldH)` para garantizar que la perspectiva jamás corte los bordes del mapa, y se restablece suavemente al pulsar **Centrar** o iniciar un nuevo turno.
 
+### H. Terreno 2D Destructible Estilo Worms, Caída Mortal y Ambientación Bio-Industrial (Worktree 2)
+
+- **Máscara 2D sólida (`src/domain/terrain2d.ts`):** grilla binaria `Uint8Array` con celda de `4 px` (`TERRAIN_CELL_SIZE = 4`), permitiendo voladizos, techos, túneles perforables y puentes destructibles a diferencia de una línea de altura 1D.
+- **Sincronización ultraligera por Realtime:** en lugar de transmitir decenas de miles de celdas a 30Hz, `MatchSnapshot` sincroniza `terrainSeed`, `mapArchetype`, `mapTheme` y `craters[]` (`Array<{ x, y, radius }>`). Cada cliente reconstruye determinísticamente la misma grilla 2D y aplica nuevos cráteres de forma incremental mediante caché con clave `(seed, mapArchetype, width, height)`.
+- **3 Arquetipos Worms (aleatorio o elegible por el Host en el Lobby):**
+  1. `floating_islands` (**Islas Flotantes**): archipiélago escalonado suspendido sobre ácido radioactivo con puentes finos perforables.
+  2. `double_deck` (**Doble Altura / Puentes Industriales**): cubierta superior con rampas y pilares destructibles sobre un nivel inferior fragmentado con fosas.
+  3. `cavern_canyon` (**Caverna y Voladizos**): arcos, claraboyas para tiros parabólicos, salientes y cañón central abierto.
+- **Caída continua y muerte instantánea (`HazardDeathEvent`):** en cada tick del host, cualquier criatura viva sin soporte sólido debajo cae por gravedad (`grounded = false`); al tocar el ácido radioactivo inferior (`y >= terrainHeight - 44`) o salir de los límites laterales del mapa muere al instante (`hp = 0`), disparando salpicadura ácida (`vfxEngine.ts`), sonido (`soundEngine.ts`), cierre de turno o victoria de equipo.
+- **Texturas multicapa cacheadas y 3 atmósferas (`src/engine/terrainTextures.ts`):** canvas offscreen cacheado con estratos de hormigón/chapa, tuberías enterradas, corteza superior `#52FF2E` y bordes chamuscados en los cráteres; paralaje de 3 capas (`copper_foundry`, `voltaic_storm`, `radioactive_silo`) más océano de ácido burbujeante animado y minimapa 2D real.
+
 ---
 
 ## 5. Guía de Extensibilidad: Tabla `public.parts_catalog` y Bucket `parts-assets`

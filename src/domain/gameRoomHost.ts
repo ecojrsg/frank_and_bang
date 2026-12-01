@@ -1,12 +1,13 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 20:57:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 22:42:00
+// @Last Modified time: 2026-11-30 21:20:00
 
 /**
  * Pure Host-Authoritative match state machine for Frank and Bang.
- * Supports 1v1 and 2v2 (up to 4 players) with dynamically scaled maps,
- * randomized terrain & minimum-distance spawns, jumping physics, and turns.
+ * Supports 1v1 and 2v2 (up to 4 players), 2D destructible Worms maps
+ * (floating islands, double deck, cavern canyons), continuous gravity with
+ * instant acid/out-of-bounds death, jumping physics, and turn orchestration.
  */
 
 import { applyExplosionDamage, determineWinningTeam } from "./combatEngine";
@@ -18,16 +19,24 @@ import {
 } from "./physicsEngine";
 import { getTraitBonus } from "./statsCalculator";
 import {
-  carveTerrainCrater,
-  generateSpawnPositions,
-  generateTerrainHeightMap,
-  getArenaDimensions,
-  getSurfaceY,
-} from "./terrainEngine";
+  ACID_HEIGHT_PX,
+  buildTerrain2D,
+  generateSpawnPoints2D,
+  getTerrain2DForSnapshot,
+  hasSolidSupport,
+  isSolidAt,
+  resolveMapArchetype,
+  resolveMapTheme,
+  resolveStepMove2D,
+  type Terrain2DGrid,
+} from "./terrain2d";
+import { getArenaDimensions } from "./terrainEngine";
 import type {
   CreatureAppearance,
   CreatureStats,
   FighterState,
+  HazardDeathEvent,
+  MapArchetypeSelection,
   MatchSnapshot,
   PartRarity,
   PlayerCommand,
@@ -43,7 +52,7 @@ const JUMP_VY = -340;
 const JUMP_FORWARD_VX = 135;
 const JUMP_ENERGY_COST = 12;
 const MAX_CLIMB_HEIGHT_PX = 26;
-const ARENA_PADDING_PX = 48;
+const ARENA_PADDING_PX = 16;
 
 export interface MatchParticipantInput {
   playerId: string;
@@ -62,10 +71,6 @@ export function getTurnDurationSeconds(fighter: FighterState): number {
   return BASE_TURN_SECONDS + getTraitBonus(fighter.activeTraits, "turn_time_bonus");
 }
 
-/**
- * Interleave team1 and team2 participants so turns alternate cleanly
- * (e.g. T1-P1 -> T2-P1 -> T1-P2 -> T2-P2).
- */
 function buildInterleavedParticipants(
   participants: MatchParticipantInput[]
 ): MatchParticipantInput[] {
@@ -88,23 +93,36 @@ function buildInterleavedParticipants(
 
 /**
  * Build the initial authoritative match snapshot for 2 (1v1) or 4 (2v2) players
- * with randomized terrain heights and distance-enforced spawn positions.
+ * on a deterministic 2D Worms terrain archetype and Bio-Industrial theme.
  */
 export function createInitialMatchState(
   roomCode: string,
   terrainSeed: number,
   participants: MatchParticipantInput[],
-  teams: Record<TeamId, TeamConfig>
+  teams: Record<TeamId, TeamConfig>,
+  mapArchetypeSelection: MapArchetypeSelection = "random"
 ): MatchSnapshot {
   const { width: arenaWidth, height: arenaHeight } = getArenaDimensions(
     participants.length
   );
-  const heightMap = generateTerrainHeightMap(arenaWidth, arenaHeight, terrainSeed);
+  const mapArchetype = resolveMapArchetype(mapArchetypeSelection, terrainSeed);
+  const mapTheme = resolveMapTheme(mapArchetype, terrainSeed);
+  const grid = buildTerrain2D(
+    arenaWidth,
+    arenaHeight,
+    terrainSeed,
+    mapArchetype,
+    [],
+    mapTheme
+  );
   const ordered = buildInterleavedParticipants(participants);
-  const spawns = generateSpawnPositions(arenaWidth, ordered.length, terrainSeed);
+  const spawns = generateSpawnPoints2D(grid, ordered.length, terrainSeed);
 
   const fighters: FighterState[] = ordered.map((participant, index) => {
-    const spawnX = spawns[index] ?? Math.round(arenaWidth * 0.5);
+    const spawn = spawns[index] ?? {
+      x: Math.round(arenaWidth * 0.5),
+      y: Math.round(arenaHeight * 0.5),
+    };
     const teamConfig = teams[participant.teamId];
 
     return {
@@ -114,8 +132,8 @@ export function createInitialMatchState(
       teamId: participant.teamId,
       teamColor: teamConfig.hex,
       teamName: teamConfig.name,
-      x: spawnX,
-      y: getSurfaceY(heightMap, spawnX),
+      x: spawn.x,
+      y: spawn.y,
       vx: 0,
       vy: 0,
       grounded: true,
@@ -155,13 +173,18 @@ export function createInitialMatchState(
     turnNumber: 1,
     activePlayerId: firstFighter.playerId,
     turnSecondsLeft: getTurnDurationSeconds(firstFighter),
+    terrainSeed,
+    mapArchetype,
+    mapTheme,
     terrainWidth: arenaWidth,
     terrainHeight: arenaHeight,
-    heightMap,
+    craters: [],
+    heightMap: [],
     teams,
     fighters,
     projectile: null,
     lastExplosion: null,
+    lastHazardDeath: null,
     winnerPlayerId: null,
     winnerTeamId: null,
   };
@@ -233,8 +256,14 @@ export function applyPlayerCommand(
     };
   }
 
+  const grid = getTerrain2DForSnapshot(snapshot);
+
   if (command.type === "jump") {
-    if (!activeFighter.grounded || activeFighter.moveEnergyLeft < JUMP_ENERGY_COST) {
+    if (
+      !activeFighter.grounded ||
+      activeFighter.moveEnergyLeft < JUMP_ENERGY_COST ||
+      isSolidAt(grid, activeFighter.x, activeFighter.y - 46)
+    ) {
       return snapshot;
     }
 
@@ -260,7 +289,7 @@ export function applyPlayerCommand(
       return snapshot;
     }
 
-    // Allow gentle mid-air horizontal steering while jumping.
+    // Allow gentle mid-air horizontal steering while jumping or falling.
     if (!activeFighter.grounded) {
       return {
         ...snapshot,
@@ -287,12 +316,14 @@ export function applyPlayerCommand(
         activeFighter.x + command.direction * MOVE_STEP_PX
       )
     );
-    const candidateY = getSurfaceY(snapshot.heightMap, candidateX);
 
-    // Block climbing sheer crater cliffs while still allowing facing changes.
-    const canClimb = activeFighter.y - candidateY <= MAX_CLIMB_HEIGHT_PX;
-    const nextX = canClimb ? candidateX : activeFighter.x;
-    const nextY = canClimb ? candidateY : activeFighter.y;
+    const stepResult = resolveStepMove2D(
+      grid,
+      activeFighter.x,
+      activeFighter.y,
+      candidateX,
+      MAX_CLIMB_HEIGHT_PX
+    );
 
     return {
       ...snapshot,
@@ -300,10 +331,11 @@ export function applyPlayerCommand(
         f.playerId === playerId
           ? {
               ...f,
-              x: nextX,
-              y: nextY,
+              x: stepResult.x,
+              y: stepResult.y,
+              grounded: stepResult.grounded,
               facing: command.direction,
-              moveEnergyLeft: canClimb
+              moveEnergyLeft: stepResult.moved
                 ? f.moveEnergyLeft - MOVE_ENERGY_COST
                 : f.moveEnergyLeft,
             }
@@ -321,57 +353,144 @@ export function applyPlayerCommand(
   };
 }
 
+interface RawHazardDeath {
+  playerId: string;
+  displayName: string;
+  x: number;
+  y: number;
+  cause: "acid" | "out_of_bounds";
+}
+
 /**
- * Step airborne fighters under gravity and land them cleanly on the heightmap.
+ * Step 2D gravity, support checks, wall/ceiling collisions, and instant acid
+ * or boundary deaths for all alive fighters.
  */
 function stepFightersPhysics(
   fighters: FighterState[],
-  heightMap: number[],
-  terrainWidth: number,
+  grid: Terrain2DGrid,
   dtSeconds: number
-): FighterState[] {
-  return fighters.map((fighter) => {
+): { fighters: FighterState[]; hazardDeaths: RawHazardDeath[] } {
+  const hazardDeaths: RawHazardDeath[] = [];
+  const acidY = grid.height - ACID_HEIGHT_PX;
+  const subSteps = 3;
+  const subDt = dtSeconds / subSteps;
+
+  const stepped = fighters.map((fighter) => {
     if (fighter.hp <= 0) {
       return fighter;
     }
 
-    const groundY = getSurfaceY(heightMap, fighter.x);
-    if (fighter.grounded && fighter.y >= groundY - 2) {
-      return fighter.y === groundY ? fighter : { ...fighter, y: groundY };
+    if (fighter.grounded) {
+      if (hasSolidSupport(grid, fighter.x, fighter.y)) {
+        return fighter;
+      }
+      // Lost floor beneath boots (e.g. blasted island/bridge): begin falling.
+      return { ...fighter, grounded: false };
     }
 
-    const nextVy = fighter.vy + GRAVITY_PX_PER_SEC2 * dtSeconds;
-    const nextX = Math.max(
-      ARENA_PADDING_PX,
-      Math.min(terrainWidth - ARENA_PADDING_PX, fighter.x + fighter.vx * dtSeconds)
-    );
-    const nextY = fighter.y + nextVy * dtSeconds;
-    const nextGroundY = getSurfaceY(heightMap, nextX);
+    let curX = fighter.x;
+    let curY = fighter.y;
+    let curVx = fighter.vx;
+    let curVy = fighter.vy;
+    let landed = false;
 
-    if (nextY >= nextGroundY) {
-      return {
-        ...fighter,
-        x: Math.round(nextX),
-        y: nextGroundY,
-        vx: 0,
-        vy: 0,
-        grounded: true,
-      };
+    for (let step = 0; step < subSteps; step++) {
+      curVy += GRAVITY_PX_PER_SEC2 * subDt;
+
+      const candX = curX + curVx * subDt;
+      if (candX <= 8 || candX >= grid.width - 8) {
+        hazardDeaths.push({
+          playerId: fighter.playerId,
+          displayName: fighter.displayName,
+          x: Math.max(8, Math.min(grid.width - 8, Math.round(candX))),
+          y: Math.round(curY),
+          cause: "out_of_bounds",
+        });
+        return {
+          ...fighter,
+          x: Math.max(8, Math.min(grid.width - 8, candX)),
+          y: curY,
+          vx: 0,
+          vy: 0,
+          hp: 0,
+          grounded: true,
+        };
+      }
+
+      if (
+        !isSolidAt(grid, candX, curY - 14) &&
+        !isSolidAt(grid, candX, curY - 28)
+      ) {
+        curX = candX;
+      } else {
+        curVx = 0;
+      }
+
+      const candY = curY + curVy * subDt;
+      if (candY >= acidY) {
+        hazardDeaths.push({
+          playerId: fighter.playerId,
+          displayName: fighter.displayName,
+          x: Math.round(curX),
+          y: acidY,
+          cause: "acid",
+        });
+        return {
+          ...fighter,
+          x: curX,
+          y: acidY,
+          vx: 0,
+          vy: 0,
+          hp: 0,
+          grounded: true,
+        };
+      }
+
+      if (curVy < 0 && isSolidAt(grid, curX, candY - 40)) {
+        curVy = 0;
+      } else if (curVy >= 0 && isSolidAt(grid, curX, candY)) {
+        curY = Math.floor(candY / grid.cellSize) * grid.cellSize;
+        curVx = 0;
+        curVy = 0;
+        landed = true;
+        break;
+      } else {
+        curY = candY;
+      }
     }
 
     return {
       ...fighter,
-      x: nextX,
-      y: nextY,
-      vy: nextVy,
-      grounded: false,
+      x: landed ? Math.round(curX) : curX,
+      y: curY,
+      vx: curVx,
+      vy: curVy,
+      grounded: landed,
     };
   });
+
+  return { fighters: stepped, hazardDeaths };
 }
 
 /**
- * Advance the authoritative simulation by dtSeconds (fighter jumps/falls,
- * turn timer, and projectile flight).
+ * Resolve team victory metadata from current fighter health states.
+ */
+function buildVictoryResolution(fighters: FighterState[]): {
+  winnerTeamId: TeamId | null;
+  winnerPlayerId: string | null;
+} {
+  const winnerTeamId = determineWinningTeam(fighters);
+  const winnerPlayerId = winnerTeamId
+    ? fighters.find((f) => f.teamId === winnerTeamId && f.hp > 0)?.playerId ??
+      fighters.find((f) => f.teamId === winnerTeamId)?.playerId ??
+      null
+    : null;
+  return { winnerTeamId, winnerPlayerId };
+}
+
+/**
+ * Advance the authoritative simulation by dtSeconds (2D fighter falls/jumps,
+ * acid hazard KO, turn timer, and projectile flight).
  */
 export function stepHostSimulation(
   snapshot: MatchSnapshot,
@@ -381,25 +500,61 @@ export function stepHostSimulation(
     return snapshot;
   }
 
-  const steppedFighters = stepFightersPhysics(
+  const grid = getTerrain2DForSnapshot(snapshot);
+  const { fighters: steppedFighters, hazardDeaths } = stepFightersPhysics(
     snapshot.fighters,
-    snapshot.heightMap,
-    snapshot.terrainWidth,
+    grid,
     dtSeconds
   );
 
+  let nextHazardDeath: HazardDeathEvent | null = snapshot.lastHazardDeath;
+  if (hazardDeaths.length > 0) {
+    const latest = hazardDeaths[hazardDeaths.length - 1];
+    nextHazardDeath = {
+      eventId: (snapshot.lastHazardDeath?.eventId ?? 0) + 1,
+      playerId: latest.playerId,
+      displayName: latest.displayName,
+      x: latest.x,
+      y: latest.y,
+      cause: latest.cause,
+    };
+
+    const victory = buildVictoryResolution(steppedFighters);
+    if (victory.winnerTeamId) {
+      return {
+        ...snapshot,
+        fighters: steppedFighters,
+        projectile: null,
+        lastHazardDeath: nextHazardDeath,
+        winnerTeamId: victory.winnerTeamId,
+        winnerPlayerId: victory.winnerPlayerId,
+        phase: "finished",
+      };
+    }
+  }
+
   if (snapshot.phase === "aiming") {
+    const activeAlive = steppedFighters.some(
+      (f) => f.playerId === snapshot.activePlayerId && f.hp > 0
+    );
     const nextSeconds = Math.max(0, snapshot.turnSecondsLeft - dtSeconds);
-    const updatedSnapshot = {
+    const updatedSnapshot: MatchSnapshot = {
       ...snapshot,
       fighters: steppedFighters,
+      lastHazardDeath: nextHazardDeath,
       turnSecondsLeft: nextSeconds,
     };
-    return nextSeconds === 0 ? advanceHostTurn(updatedSnapshot) : updatedSnapshot;
+    return !activeAlive || nextSeconds === 0
+      ? advanceHostTurn(updatedSnapshot)
+      : updatedSnapshot;
   }
 
   if (!snapshot.projectile) {
-    return advanceHostTurn({ ...snapshot, fighters: steppedFighters });
+    return advanceHostTurn({
+      ...snapshot,
+      fighters: steppedFighters,
+      lastHazardDeath: nextHazardDeath,
+    });
   }
 
   const movedProjectile = stepGrenadeProjectile(snapshot.projectile, dtSeconds);
@@ -407,7 +562,7 @@ export function stepHostSimulation(
     movedProjectile,
     snapshot.terrainWidth,
     snapshot.terrainHeight,
-    snapshot.heightMap,
+    grid,
     steppedFighters
   );
 
@@ -415,6 +570,7 @@ export function stepHostSimulation(
     return {
       ...snapshot,
       fighters: steppedFighters,
+      lastHazardDeath: nextHazardDeath,
       projectile: movedProjectile,
     };
   }
@@ -423,18 +579,24 @@ export function stepHostSimulation(
     return advanceHostTurn({
       ...snapshot,
       fighters: steppedFighters,
+      lastHazardDeath: nextHazardDeath,
       projectile: null,
     });
   }
 
-  // Resolve crater carving, explosion damage, crater drop, and team victory check.
-  const carvedHeightMap = carveTerrainCrater(
-    snapshot.heightMap,
-    snapshot.terrainHeight,
-    movedProjectile.x,
-    movedProjectile.y,
-    movedProjectile.blastRadius
-  );
+  // Record crater incrementally and reconstruct 2D terrain grid.
+  const nextCraters = [
+    ...snapshot.craters,
+    {
+      x: Math.round(movedProjectile.x),
+      y: Math.round(movedProjectile.y),
+      radius: movedProjectile.blastRadius,
+    },
+  ];
+  const carvedGrid = getTerrain2DForSnapshot({
+    ...snapshot,
+    craters: nextCraters,
+  });
 
   const { updatedFighters, damages } = applyExplosionDamage(
     steppedFighters,
@@ -445,25 +607,20 @@ export function stepHostSimulation(
   );
 
   const settledFighters = updatedFighters.map((fighter) => {
-    const craterY = getSurfaceY(carvedHeightMap, fighter.x);
-    if (fighter.y < craterY - 2) {
-      return { ...fighter, grounded: false };
+    if (fighter.hp <= 0) {
+      return fighter;
     }
-    return { ...fighter, y: craterY, grounded: true };
+    return hasSolidSupport(carvedGrid, fighter.x, fighter.y)
+      ? fighter
+      : { ...fighter, grounded: false };
   });
 
-  const winnerTeamId = determineWinningTeam(settledFighters);
-  const winnerPlayerId = winnerTeamId
-    ? settledFighters.find((f) => f.teamId === winnerTeamId && f.hp > 0)
-        ?.playerId ??
-      settledFighters.find((f) => f.teamId === winnerTeamId)?.playerId ??
-      null
-    : null;
+  const victory = buildVictoryResolution(settledFighters);
   const nextExplosionId = (snapshot.lastExplosion?.explosionId ?? 0) + 1;
 
   const resolved: MatchSnapshot = {
     ...snapshot,
-    heightMap: carvedHeightMap,
+    craters: nextCraters,
     fighters: settledFighters,
     projectile: null,
     lastExplosion: {
@@ -473,10 +630,11 @@ export function stepHostSimulation(
       radius: movedProjectile.blastRadius,
       damages,
     },
-    winnerPlayerId,
-    winnerTeamId,
-    phase: winnerTeamId ? "finished" : "aiming",
+    lastHazardDeath: nextHazardDeath,
+    winnerPlayerId: victory.winnerPlayerId,
+    winnerTeamId: victory.winnerTeamId,
+    phase: victory.winnerTeamId ? "finished" : "aiming",
   };
 
-  return winnerTeamId ? resolved : advanceHostTurn(resolved);
+  return victory.winnerTeamId ? resolved : advanceHostTurn(resolved);
 }

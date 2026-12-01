@@ -56,3 +56,35 @@ El usuario solicitó tres evoluciones mayores sobre el MVP de **Frank and Bang**
 - Tras revisión visual en vivo (`http://localhost:3001`), se midieron las cajas reales de los 12 sprites SVG (`legs` fondo en `72.5/84`, `torso` entre `25.2/104` y `90.3/104`, `head` cuello en `71/84`) y se recalibró `CREATURE_RIG` (`hip: -18`, `torso: -28`, `neck: -39.5`, `shoulderFront: (2, -33)`, `muzzleOffset: (23, 0)`) para eliminar la flotación sobre el suelo y sentar la cabeza directamente sobre los hombros.
 - Se añadió `drawNeckCollar` (pistón/collarín mecánico grafito-cobre entre torso y cuello) para garantizar continuidad física en inclinación de cabeza y respiración.
 - Re-verificado tras el ajuste: `pnpm test` (**30/30**), `pnpm exec tsc --noEmit` (**0 errores**), `pnpm run lint` (**0 errores**) y `pnpm run build` (**14/14 rutas**).
+- **Integración local a `main`:** aprobada por el usuario e integrada mediante `git merge --no-ff feat/anatomy-characters` (commit `71d7769`, sin `git push`).
+
+---
+
+## 4. Worktree 2 — `feat/worms-dynamic-maps` (Implementación Realizada)
+
+### Cambios Design-First y Dominio 2D Worms
+- **Arquitectura:** Actualizado `docs/entregable final/02_arquitectura_y_diagramas.md` con la Sección **H** (terreno 2D bitmask, sincronización por `seed + craters[]`, 3 arquetipos Worms, caída mortal al ácido y texturas multicapa en paralaje).
+- **Tipos (`src/domain/types.ts`):** `MapArchetype`, `MapArchetypeSelection`, `MapTheme`, `TerrainCrater`, `HazardDeathEvent` y extensión de `MatchSnapshot` (`terrainSeed`, `mapArchetype`, `mapTheme`, `craters`, `lastHazardDeath`).
+- **Motor 2D destructible (`src/domain/terrain2d.ts`):**
+  - Grilla `Uint8Array` (`TERRAIN_CELL_SIZE = 4px`) con 3 arquetipos: `floating_islands`, `double_deck` y `cavern_canyon`.
+  - Caché incremental `getTerrain2DForSnapshot` por `(seed, mapArchetype, mapTheme, width, height)` que aplica cráteres nuevos en O(1) sin transmitir mapas pesados por Realtime.
+  - Navegación 2D `resolveStepMove2D`, soporte `hasSolidSupport` y spawns seguros `generateSpawnPoints2D` con altura libre (`>= 56px`) y separación mínima garantizada.
+- **Física, Caída Mortal y Lobby (`physicsEngine.ts`, `gameRoomHost.ts`, `teamLobby.ts`, `realtimeProtocol.ts`, `arena/[code]/page.tsx`):**
+  - `stepFightersPhysics` verifica soporte sólido en cada tick para todas las criaturas vivas: al volar una isla o puente bajo sus pies, caen de inmediato por gravedad.
+  - Muerte instantánea (`hp = 0`, `HazardDeathEvent`) al tocar el ácido radioactivo inferior (`y >= terrainHeight - 44`) o salir por los bordes horizontales, cerrando turno o declarando victoria automáticamente.
+  - Selector de arquitectura Worms (`Aleatorio`, `Islas Flotantes`, `Doble Altura`, `Caverna y Voladizos`) integrado en el lobby y sincronizado por Realtime.
+
+### Motor Visual, Texturas, Paralaje, VFX y Audio
+- **Texturas multicapa y atmósferas (`src/engine/terrainTextures.ts`):**
+  - `TerrainCanvasRenderer` offscreen cacheado con estratos de hormigón, tuberías de cobre enterradas, corteza superior `#52FF2E` y bordes chamuscados alrededor de cada cráter excavado.
+  - 3 atmósferas Bio-Industriales en paralaje (`copper_foundry` con engranajes giratorios, `voltaic_storm` con torres Tesla y relámpagos, `radioactive_silo` con cúpulas y esporas), más océano de ácido animado con burbujas ascendentes (`drawAcidOcean`).
+- **VFX, Audio y Arena (`vfxEngine.ts`, `soundEngine.ts`, `ArenaCanvas.tsx`):**
+  - `spawnAcidSplashVfx` + `soundEngine.playAcidSplash()` al detectar `lastHazardDeath`.
+  - Previsualización de disparo alineada al `muzzleLocal` del rig 2.5D y minimapa 2D real mostrando islas, plataformas, cráteres y ácido.
+- **Pruebas (`tests/domain/domain.test.ts`):** validación determinista de los 3 arquetipos (voladizos y ácido abierto), excavación 2D de islas, spawns seguros, muerte instantánea por caída en ácido y selector de mapa en `teamLobby`.
+
+### Resultados de Verificación — Worktree 2 (2026-11-30)
+- `pnpm test` (`vitest run`): **32/32 pruebas unitarias en verde** (`unitary.test.ts`: 13, `domain.test.ts`: 19).
+- `pnpm exec tsc --noEmit`: **0 errores de tipos**.
+- `pnpm run lint` (`eslint .`): **0 errores, 0 advertencias**.
+- `pnpm run build` (`next build`): **Compilación de producción exitosa (14/14 rutas)**.

@@ -1,14 +1,14 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 22:00:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 22:00:00
+// @Last Modified time: 2026-11-30 21:25:00
 
 /**
  * Envelope-driven visual effects (explosion fireballs, shockwave rings,
- * rising smoke, gravity embers, projectile trails, and floating damage text).
+ * acid hazard splashes, rising smoke, gravity embers, and floating text).
  */
 
-import type { ExplosionEvent } from "@/domain/types";
+import type { ExplosionEvent, HazardDeathEvent } from "@/domain/types";
 
 interface Particle {
   x: number;
@@ -44,6 +44,7 @@ export interface VfxState {
   shockwaves: Shockwave[];
   popups: DamagePopup[];
   lastExplosionId: number;
+  lastHazardDeathId: number;
 }
 
 /** Smooth burst envelope: fast attack and cubic decay back to 0. */
@@ -65,6 +66,7 @@ export function createVfxState(): VfxState {
     shockwaves: [],
     popups: [],
     lastExplosionId: 0,
+    lastHazardDeathId: 0,
   };
 }
 
@@ -144,6 +146,46 @@ export function spawnExplosionVfx(vfx: VfxState, explosion: ExplosionEvent) {
       life: 1.25,
       directHit: dmg.directHit,
     });
+  });
+}
+
+/**
+ * Spawn radioactive acid splash droplets, mist, and KO popup for a fall death.
+ */
+export function spawnAcidSplashVfx(vfx: VfxState, event: HazardDeathEvent) {
+  vfx.lastHazardDeathId = event.eventId;
+
+  vfx.shockwaves.push({
+    x: event.x,
+    y: event.y,
+    maxRadius: 56,
+    age: 0,
+    life: 0.42,
+  });
+
+  for (let i = 0; i < 22; i++) {
+    const angle = -Math.PI * (0.15 + Math.random() * 0.7);
+    const speed = 95 + Math.random() * 190;
+    vfx.particles.push({
+      x: event.x + (Math.random() - 0.5) * 16,
+      y: event.y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      radius: 3 + Math.random() * 4,
+      age: 0,
+      life: 0.55 + Math.random() * 0.4,
+      color: i % 2 === 0 ? "#52FF2E" : "#32C81E",
+      gravity: 460,
+    });
+  }
+
+  vfx.popups.push({
+    x: event.x,
+    y: event.y - 28,
+    text: event.cause === "acid" ? `${event.displayName} · ¡ÁCIDO KO!` : `${event.displayName} · KO`,
+    age: 0,
+    life: 1.5,
+    directHit: true,
   });
 }
 

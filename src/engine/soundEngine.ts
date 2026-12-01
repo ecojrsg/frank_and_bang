@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 22:00:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 22:00:00
+// @Last Modified time: 2026-11-30 21:25:00
 
 /**
  * Procedural Web Audio API synthesizer for Frank and Bang combat, Gacha TCG,
@@ -172,6 +172,13 @@ class FrankSoundEngine {
     if (isDirectHit) {
       this.playTone(680, 320, 0.16, "square", 0.08, 0.05);
     }
+  }
+
+  /** Play sizzling radioactive acid splash sound on fall-out KO. */
+  public playAcidSplash() {
+    this.playNoiseBurst(0.45, 2200, 0.22);
+    this.playTone(340, 90, 0.35, "sine", 0.14);
+    this.playTone(520, 140, 0.22, "triangle", 0.08, 0.06);
   }
 
   /** Play a chime signaling whose turn started. */
