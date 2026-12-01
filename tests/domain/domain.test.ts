@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 20:59:45
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 21:05:00
+// @Last Modified time: 2026-11-30 21:28:00
 
 /**
  * Unit tests for Frank and Bang pure domain modules:
@@ -36,6 +36,7 @@ import {
 import {
   assignPlayerToTeam,
   createDefaultLobbyTeams,
+  setLobbyMapArchetype,
   setTeamColor,
   setTeamName,
   syncLobbyAssignments,
@@ -78,7 +79,21 @@ import {
   MIN_SPAWN_DISTANCE_2P,
   MIN_SPAWN_DISTANCE_4P,
 } from "@/domain/terrainEngine";
-import type { CreatureAppearance, Loadout, Part } from "@/domain/types";
+import {
+  ACID_HEIGHT_PX,
+  buildTerrain2D,
+  carveCrater2D,
+  FIGHTER_HEADROOM_PX,
+  findWalkableSurfacesAtX,
+  generateSpawnPoints2D,
+  isSolidAt,
+} from "@/domain/terrain2d";
+import type {
+  CreatureAppearance,
+  Loadout,
+  MapArchetype,
+  Part,
+} from "@/domain/types";
 import { buildAppearanceFromLoadout } from "@/engine/creatureRenderer";
 import { computeCreaturePose, CREATURE_RIG } from "@/engine/creatureRig";
 
@@ -935,5 +950,136 @@ describe("character sprite mapping & 2.5D creatureRig", () => {
     expect(movingShotPose.muzzleLocal.x).toBeGreaterThan(
       CREATURE_RIG.shoulderFront.x
     );
+  });
+});
+
+describe("2D Worms terrain, multi-level overhangs, acid fall death & lobby map choice", () => {
+  it("generates all 3 archetypes deterministically with overhangs and open acid pool", () => {
+    const archetypes: MapArchetype[] = [
+      "floating_islands",
+      "double_deck",
+      "cavern_canyon",
+    ];
+
+    for (const archetype of archetypes) {
+      const gridA = buildTerrain2D(ARENA_WIDTH, ARENA_HEIGHT, 1024, archetype);
+      const gridB = buildTerrain2D(ARENA_WIDTH, ARENA_HEIGHT, 1024, archetype);
+      expect(gridA.cells).toEqual(gridB.cells);
+
+      // Verify bottom acid band is completely open air.
+      let acidCellsSolid = 0;
+      for (let x = 20; x < ARENA_WIDTH; x += 20) {
+        if (isSolidAt(gridA, x, ARENA_HEIGHT - ACID_HEIGHT_PX + 8)) {
+          acidCellsSolid += 1;
+        }
+      }
+      expect(acidCellsSolid).toBe(0);
+
+      // Verify true 2D air-under-solid columns exist (islands, decks, or cavern overhangs).
+      let hasAirUnderSolid = false;
+      for (let x = 120; x < ARENA_WIDTH - 120 && !hasAirUnderSolid; x += 16) {
+        let seenSolid = false;
+        for (let y = 120; y < ARENA_HEIGHT - ACID_HEIGHT_PX - 12; y += 8) {
+          const solid = isSolidAt(gridA, x, y);
+          if (solid) {
+            seenSolid = true;
+          } else if (seenSolid) {
+            hasAirUnderSolid = true;
+            break;
+          }
+        }
+      }
+      expect(hasAirUnderSolid).toBe(true);
+
+      // Verify spawns have solid support beneath and headroom above.
+      const spawns = generateSpawnPoints2D(gridA, 2, 1024);
+      expect(spawns).toHaveLength(2);
+      for (const spawn of spawns) {
+        expect(isSolidAt(gridA, spawn.x, spawn.y + 2)).toBe(true);
+        const surfaces = findWalkableSurfacesAtX(
+          gridA,
+          spawn.x,
+          FIGHTER_HEADROOM_PX
+        );
+        expect(surfaces.some((sy) => Math.abs(sy - spawn.y) <= 8)).toBe(true);
+      }
+    }
+  });
+
+  it("carves 2D holes cleanly through islands and drops fighters to instant acid KO", () => {
+    const grid = buildTerrain2D(
+      ARENA_WIDTH,
+      ARENA_HEIGHT,
+      77,
+      "floating_islands"
+    );
+    const spawns = generateSpawnPoints2D(grid, 2, 77);
+    const target = spawns[0];
+    expect(isSolidAt(grid, target.x, target.y + 12)).toBe(true);
+
+    // Blast a deep crater directly beneath target to punch through the island.
+    carveCrater2D(grid, target.x, target.y + 40, 140);
+    expect(isSolidAt(grid, target.x, target.y + 12)).toBe(false);
+
+    // Simulate a match where fighter 2 is suspended over open acid chasm and drops.
+    const catalog = buildSampleCatalog();
+    const stats = computeCreatureStats({
+      head: catalog[0],
+      torso: catalog[1],
+      arms: catalog[2],
+      legs: catalog[3],
+    });
+    const match = createInitialMatchState(
+      "WORM2D",
+      303,
+      [
+        {
+          playerId: "p1",
+          displayName: "Victor",
+          role: "host",
+          teamId: "team1",
+          stats,
+          rarityAccent: "normal",
+          appearance: TEST_APPEARANCE,
+        },
+        {
+          playerId: "p2",
+          displayName: "Igor",
+          role: "guest",
+          teamId: "team2",
+          stats,
+          rarityAccent: "normal",
+          appearance: TEST_APPEARANCE,
+        },
+      ],
+      TEST_TEAMS,
+      "floating_islands"
+    );
+
+    // Place p2 over an open abyss column near bottom acid pool.
+    let dropMatch = {
+      ...match,
+      fighters: match.fighters.map((f) =>
+        f.playerId === "p2"
+          ? { ...f, x: 48, y: ARENA_HEIGHT - ACID_HEIGHT_PX - 120, grounded: false }
+          : f
+      ),
+    };
+
+    for (let tick = 0; tick < 180 && dropMatch.phase !== "finished"; tick++) {
+      dropMatch = stepHostSimulation(dropMatch, 1 / 30);
+    }
+
+    expect(dropMatch.phase).toBe("finished");
+    expect(dropMatch.winnerTeamId).toBe("team1");
+    expect(dropMatch.fighters.find((f) => f.playerId === "p2")?.hp).toBe(0);
+    expect(dropMatch.lastHazardDeath?.cause).toBe("acid");
+    expect(dropMatch.lastHazardDeath?.playerId).toBe("p2");
+
+    // Verify lobby map archetype selection preserves team setup.
+    const lobby = setTeamName(createDefaultLobbyTeams("p1"), "team1", "Titanes");
+    const updatedLobby = setLobbyMapArchetype(lobby, "double_deck");
+    expect(updatedLobby.mapArchetype).toBe("double_deck");
+    expect(updatedLobby.teams.team1.name).toBe("Titanes");
   });
 });

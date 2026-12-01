@@ -1,14 +1,15 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 20:57:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 22:42:00
+// @Last Modified time: 2026-11-30 21:20:00
 
 /**
- * Parabolic grenade physics and collision helpers for 2D Worms-style combat.
+ * Parabolic grenade physics and 2D/1D collision helpers for Worms-style combat.
  */
 
 import { computeBlastRadius } from "./combatEngine";
 import { getTraitBonus } from "./statsCalculator";
+import { ACID_HEIGHT_PX, isSolidAt, type Terrain2DGrid } from "./terrain2d";
 import { getSurfaceY } from "./terrainEngine";
 import type { FighterState, GrenadeProjectile } from "./types";
 
@@ -63,26 +64,42 @@ export function stepGrenadeProjectile(
 }
 
 /**
- * Check whether a projectile hit the ground, a fighter, or exited the arena.
+ * Check whether a projectile hit 2D/1D terrain, a fighter, or exited the arena.
  */
 export function checkGrenadeImpact(
   projectile: GrenadeProjectile,
   terrainWidth: number,
   terrainHeight: number,
-  heightMap: number[],
+  terrain: Terrain2DGrid | number[],
   fighters: FighterState[]
 ): "none" | "impact" | "out_of_bounds" {
+  const is2D = !Array.isArray(terrain);
+  const bottomLimit = is2D ? terrainHeight - ACID_HEIGHT_PX : terrainHeight + 30;
+
   if (
     projectile.x < -30 ||
     projectile.x > terrainWidth + 30 ||
-    projectile.y > terrainHeight + 30
+    projectile.y > bottomLimit
   ) {
     return "out_of_bounds";
   }
 
-  const groundY = getSurfaceY(heightMap, projectile.x);
-  if (projectile.y >= groundY) {
-    return "impact";
+  if (is2D) {
+    // Sub-step along recent velocity vector so fast shells cannot tunnel through thin bridges.
+    const prevX = projectile.x - projectile.vx * 0.016;
+    const prevY = projectile.y - projectile.vy * 0.016;
+    for (const t of [0.33, 0.66, 1]) {
+      const sx = prevX + (projectile.x - prevX) * t;
+      const sy = prevY + (projectile.y - prevY) * t;
+      if (isSolidAt(terrain, sx, sy)) {
+        return "impact";
+      }
+    }
+  } else {
+    const groundY = getSurfaceY(terrain, projectile.x);
+    if (projectile.y >= groundY) {
+      return "impact";
+    }
   }
 
   for (const fighter of fighters) {

@@ -1,15 +1,20 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 22:25:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 22:25:00
+// @Last Modified time: 2026-11-30 21:20:00
 
 /**
  * Pure lobby team management for 2-to-4 player Frank and Bang rooms:
- * customizable team names, mutually exclusive team colors, balanced
- * team assignments, and start rules (allow 2 players 1v1, wait at 3, allow 4 2v2).
+ * customizable team names, mutually exclusive team colors, map archetype
+ * selection, balanced team assignments, and start rules.
  */
 
-import type { TeamColorKey, TeamConfig, TeamId } from "./types";
+import type {
+  MapArchetypeSelection,
+  TeamColorKey,
+  TeamConfig,
+  TeamId,
+} from "./types";
 
 export interface TeamColorOption {
   key: TeamColorKey;
@@ -26,9 +31,39 @@ export const TEAM_COLOR_PALETTE: TeamColorOption[] = [
   { key: "pink", label: "Rosa", hex: "#f472b6" },
 ];
 
+export interface MapArchetypeOption {
+  value: MapArchetypeSelection;
+  label: string;
+  hint: string;
+}
+
+export const MAP_ARCHETYPE_OPTIONS: MapArchetypeOption[] = [
+  {
+    value: "random",
+    label: "Aleatorio",
+    hint: "Sortea uno de los 3 mapas Worms en cada partida",
+  },
+  {
+    value: "floating_islands",
+    label: "Islas Flotantes",
+    hint: "Archipiélago suspendido con puentes destructibles sobre ácido",
+  },
+  {
+    value: "double_deck",
+    label: "Doble Altura",
+    hint: "Dos pisos industriales con rampas y pilares perforables",
+  },
+  {
+    value: "cavern_canyon",
+    label: "Caverna y Voladizos",
+    hint: "Techos parciales, claraboyas y abismo central",
+  },
+];
+
 export interface LobbyTeamsState {
   teams: Record<TeamId, TeamConfig>;
   assignments: Record<string, TeamId>;
+  mapArchetype: MapArchetypeSelection;
 }
 
 export interface MatchStartValidation {
@@ -69,6 +104,7 @@ export function createDefaultLobbyTeams(hostPlayerId: string): LobbyTeamsState {
       },
     },
     assignments: hostPlayerId ? { [hostPlayerId]: "team1" } : {},
+    mapArchetype: "random",
   };
 }
 
@@ -126,8 +162,22 @@ export function syncLobbyAssignments(
   }
 
   return {
+    ...state,
     teams: state.teams,
     assignments: nextAssignments,
+  };
+}
+
+/**
+ * Update the selected Worms map archetype for the match lobby.
+ */
+export function setLobbyMapArchetype(
+  state: LobbyTeamsState,
+  mapArchetype: MapArchetypeSelection
+): LobbyTeamsState {
+  return {
+    ...state,
+    mapArchetype,
   };
 }
 

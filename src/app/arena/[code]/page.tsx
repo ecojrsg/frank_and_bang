@@ -3,7 +3,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 21:06:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 23:38:00
+// @Last Modified time: 2026-11-30 21:21:00
 
 /**
  * Multiplayer room lobby (up to 4 players with customizable teams and exclusive
@@ -26,6 +26,8 @@ import {
 import {
   assignPlayerToTeam,
   createDefaultLobbyTeams,
+  MAP_ARCHETYPE_OPTIONS,
+  setLobbyMapArchetype,
   setTeamColor,
   setTeamName,
   syncLobbyAssignments,
@@ -88,6 +90,9 @@ function applyLobbyAction(
   }
   if (action.type === "set_team_color") {
     return setTeamColor(current, action.teamId, action.colorKey);
+  }
+  if (action.type === "set_map_archetype") {
+    return setLobbyMapArchetype(current, action.mapArchetype);
   }
   return setTeamName(current, action.teamId, action.name);
 }
@@ -614,7 +619,8 @@ export default function ArenaRoomPage() {
       room.code,
       matchSeed,
       matchParticipants,
-      lobbyState.teams
+      lobbyState.teams,
+      lobbyState.mapArchetype
     );
     snapshotRef.current = initial;
     setSnapshot(initial);
@@ -785,6 +791,55 @@ export default function ArenaRoomPage() {
                     })
                   }
                 />
+              </div>
+            </div>
+
+            <div className="sheet-cell-edge-b p-6">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-mono text-[10px] font-bold tracking-wider text-[#D47E3F] uppercase">
+                    Arquitectura de Mapa 2D Worms
+                  </span>
+                  <p className="font-mono text-xs text-[#8E8D86]">
+                    Terreno 2D destructible con caídas mortales al ácido radioactivo.
+                  </p>
+                </div>
+                {!isHost && (
+                  <span className="border border-[#3A3D4A] bg-[#1B1C22] px-2.5 py-1 font-mono text-[10px] text-[#8E8D86] uppercase">
+                    El Host elige el mapa
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {MAP_ARCHETYPE_OPTIONS.map((option) => {
+                  const selected = lobbyState.mapArchetype === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      disabled={!isHost}
+                      onClick={() =>
+                        dispatchLobbyAction({
+                          type: "set_map_archetype",
+                          mapArchetype: option.value,
+                        })
+                      }
+                      className={`border p-3 text-left transition ${
+                        selected
+                          ? "border-[#52FF2E] bg-[#52FF2E]/10"
+                          : "border-[#2B2D38] bg-[#15151A] hover:border-[#D47E3F]/60"
+                      } disabled:cursor-default disabled:opacity-85`}
+                    >
+                      <div className="font-mono text-xs font-bold text-[#ECEAE4] uppercase">
+                        {option.label}
+                      </div>
+                      <div className="mt-1 text-[11px] leading-snug text-[#8E8D86]">
+                        {option.hint}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
