@@ -41,6 +41,7 @@ classDiagram
         TORSO
         ARMS
         LEGS
+        PROJECTILE
     }
 
     class PartRarity {
@@ -79,6 +80,7 @@ classDiagram
         +string description
         +StatModifier modifiers
         +SpecialTrait? trait
+        +ProjectileConfig? projectileConfig
         +boolean isStarter
         +boolean isActive
     }
@@ -88,6 +90,7 @@ classDiagram
         +Part torso
         +Part arms
         +Part legs
+        +Part? projectile
     }
 
     class CreatureStats {
@@ -195,6 +198,7 @@ erDiagram
         integer def_delta
         integer mov_delta
         jsonb trait
+        jsonb projectile_config
         boolean is_starter
         boolean is_active
         timestamptz created_at
@@ -214,6 +218,7 @@ erDiagram
         text torso_part_id FK
         text arms_part_id FK
         text legs_part_id FK
+        text projectile_part_id FK
         timestamptz updated_at
     }
 
@@ -373,6 +378,17 @@ flowchart LR
   3. `cavern_canyon` (**Caverna y Voladizos**): arcos, claraboyas para tiros parabólicos, salientes y cañón central abierto.
 - **Caída continua y muerte instantánea (`HazardDeathEvent`):** en cada tick del host, cualquier criatura viva sin soporte sólido debajo cae por gravedad (`grounded = false`); al tocar el ácido radioactivo inferior (`y >= terrainHeight - 44`) o salir de los límites laterales del mapa muere al instante (`hp = 0`), disparando salpicadura ácida (`vfxEngine.ts`), sonido (`soundEngine.ts`), cierre de turno o victoria de equipo.
 - **Texturas multicapa cacheadas y 3 atmósferas (`src/engine/terrainTextures.ts`):** canvas offscreen cacheado con estratos de hormigón/chapa, tuberías enterradas, corteza superior `#52FF2E` y bordes chamuscados en los cráteres; paralaje de 3 capas (`copper_foundry`, `voltaic_storm`, `radioactive_silo`) más océano de ácido burbujeante animado y minimapa 2D real.
+
+### I. Sistema de Proyectiles Equipables — 5.ª Ranura Modular (Worktree 3)
+
+- **Nueva ranura `projectile` en `public.parts_catalog` y `public.user_loadouts`:**
+  - Se amplía `PartSlot` con `"projectile"`, `TraitEffectType` con `"cluster_split_count"`, `public.parts_catalog.projectile_config jsonb` y `public.user_loadouts.projectile_part_id NOT NULL FK` (con `backfill` automático a `'proj_frank_bomb'` para jugadores existentes e índice explícito `idx_user_loadouts_projectile`).
+- **3 Arquetipos de Proyectil (Normal / Raro / Único):**
+  1. `proj_frank_bomb` (**Bomba Frankenstein**, `normal`, `is_starter = true`): `gravityScale: 1.0`, `speedScale: 1.0`, `blastRadius: 64`, `damageMultiplier: 1.0`, trayectoria parabólica equilibrada.
+  2. `proj_copper_missile` (**Misil Demoledor de Cobre**, `rare`): `gravityScale: 0.58`, `speedScale: 1.22` (trayectoria más tensa y rápida), `blastRadius: 94` (gran cráter para destruir puentes/islas y arrojar enemigos al ácido), `damageMultiplier: 0.80` (-20% de daño directo).
+  3. `proj_voltaic_cluster` (**Racimo Voltaico**, `unique`): `blastRadius: 48`, `damageMultiplier: 0.55`, con rasgo único `cluster_split_count = 3`: al impactar se divide en **3 micro-cargas voltaicas** (`cluster_sub`, radio `38 px`, daño `0.48×`) que saltan y detonan en cascada.
+- **Simulación multi-proyectil autoritativa (`MatchSnapshot.projectiles`):**
+  - El host mantiene `projectiles: GrenadeProjectile[]` mientras conserva `projectile: projectiles[0] ?? null` para compatibilidad con cámara y consumidores legados. El turno no avanza hasta que todos los proyectiles activos (incluida la cascada del racimo) detonan o salen del mapa.
 
 ---
 

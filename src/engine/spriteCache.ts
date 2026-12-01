@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-30 20:58:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 20:58:00
+// @Last Modified time: 2026-11-30 21:54:00
 
 /**
  * Browser-safe asynchronous cache for modular 2.5D SVG sprites hosted in
@@ -82,4 +82,5 @@ export function preloadAppearanceSprites(
   getCachedSprite(appearance.torsoSpriteUrl, onReady);
   getCachedSprite(appearance.headSpriteUrl, onReady);
   getCachedSprite(appearance.armsSpriteUrl, onReady);
+  getCachedSprite(appearance.projectileSpriteUrl, onReady);
 }

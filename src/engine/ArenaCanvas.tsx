@@ -3,7 +3,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 21:06:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 21:26:00
+// @Last Modified time: 2026-11-30 21:55:00
 
 /**
  * Full-viewport HTML5 Canvas 2D engine for 2D destructible Worms battlefields
@@ -24,18 +24,28 @@ import {
   stepCamera,
   type CameraState,
 } from "@/domain/cameraEngine";
-import { GRAVITY_PX_PER_SEC2, MAX_LAUNCH_SPEED, MIN_LAUNCH_SPEED } from "@/domain/physicsEngine";
+import {
+  DEFAULT_PROJECTILE_CONFIG,
+  GRAVITY_PX_PER_SEC2,
+  MAX_LAUNCH_SPEED,
+  MIN_LAUNCH_SPEED,
+} from "@/domain/physicsEngine";
 import { getTraitBonus } from "@/domain/statsCalculator";
 import {
   ACID_HEIGHT_PX,
   getTerrain2DForSnapshot,
   type Terrain2DGrid,
 } from "@/domain/terrain2d";
-import type { FighterState, MatchSnapshot } from "@/domain/types";
+import type {
+  FighterState,
+  GrenadeProjectile,
+  MatchSnapshot,
+} from "@/domain/types";
 
 import { drawAssembledCreature } from "./creatureRenderer";
 import { computeCreaturePose } from "./creatureRig";
 import { soundEngine } from "./soundEngine";
+import { getCachedSprite } from "./spriteCache";
 import {
   drawAcidOcean,
   drawParallaxThemeBackdrop,
@@ -69,11 +79,14 @@ function drawAimPreview(
   fighter: FighterState,
   chargePower: number
 ) {
+  const projConfig = fighter.appearance.projectileConfig ?? DEFAULT_PROJECTILE_CONFIG;
   const effectivePower = Math.max(0.2, chargePower || 0.52);
   const speedBonusPct = getTraitBonus(fighter.activeTraits, "launch_speed_pct");
   const speed =
     (MIN_LAUNCH_SPEED + (MAX_LAUNCH_SPEED - MIN_LAUNCH_SPEED) * effectivePower) *
-    (1 + speedBonusPct / 100);
+    (1 + speedBonusPct / 100) *
+    projConfig.speedScale;
+  const effectiveGravity = GRAVITY_PX_PER_SEC2 * projConfig.gravityScale;
   const radians = (fighter.aimAngleDeg * Math.PI) / 180;
   const vx = Math.cos(radians) * speed * fighter.facing;
   const vy = -Math.sin(radians) * speed;
@@ -84,15 +97,89 @@ function drawAimPreview(
   const startX = fighter.x + fighter.facing * pose.muzzleLocal.x;
   const startY = fighter.y + pose.muzzleLocal.y;
 
-  ctx.fillStyle = chargePower > 0 ? "#EB9C5C" : "rgba(236, 234, 228, 0.72)";
+  ctx.fillStyle =
+    chargePower > 0
+      ? projConfig.archetype === "cluster"
+        ? "#52FF2E"
+        : "#EB9C5C"
+      : "rgba(236, 234, 228, 0.72)";
   for (let step = 1; step <= 10; step++) {
     const t = step * 0.065;
     const px = startX + vx * t;
-    const py = startY + vy * t + 0.5 * GRAVITY_PX_PER_SEC2 * t * t;
+    const py = startY + vy * t + 0.5 * effectiveGravity * t * t;
     ctx.beginPath();
     ctx.arc(px, py, Math.max(1.8, 3.6 - step * 0.18), 0, Math.PI * 2);
     ctx.fill();
   }
+}
+
+/**
+ * Resolve all active airborne projectiles from snapshot (supporting cluster cascade).
+ */
+function getActiveProjectiles(snap: MatchSnapshot): GrenadeProjectile[] {
+  if (snap.projectiles && snap.projectiles.length > 0) {
+    return snap.projectiles;
+  }
+  return snap.projectile ? [snap.projectile] : [];
+}
+
+/**
+ * Draw one airborne projectile using its cached SVG flight sprite or procedural fallback.
+ */
+function drawActiveProjectile(
+  ctx: CanvasRenderingContext2D,
+  proj: GrenadeProjectile
+) {
+  const angle = Math.atan2(proj.vy, proj.vx);
+  const archetype = proj.archetype ?? "bomb";
+  const sprite =
+    archetype !== "cluster_sub" ? getCachedSprite(proj.spriteUrl) : null;
+
+  ctx.save();
+  ctx.translate(proj.x, proj.y);
+  ctx.rotate(angle);
+
+  if (sprite) {
+    const w = archetype === "missile" ? 30 : 24;
+    const h = archetype === "missile" ? 20 : 16;
+    ctx.drawImage(sprite, -w / 2, -h / 2, w, h);
+    ctx.restore();
+    return;
+  }
+
+  if (archetype === "missile") {
+    ctx.fillStyle = "#D47E3F";
+    ctx.strokeStyle = "#ECEAE4";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-11, -4.5);
+    ctx.lineTo(6, -4.5);
+    ctx.lineTo(13, 0);
+    ctx.lineTo(6, 4.5);
+    ctx.lineTo(-11, 4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (archetype === "cluster" || archetype === "cluster_sub") {
+    const r = archetype === "cluster_sub" ? 5 : 7.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = "#52FF2E";
+    ctx.fill();
+    ctx.strokeStyle = "#ECEAE4";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fillStyle = "#f97316";
+    ctx.fill();
+    ctx.strokeStyle = "#fef08a";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  ctx.restore();
 }
 
 /**
@@ -150,16 +237,13 @@ function drawMinimap(
     ctx.fill();
   }
 
-  if (snapshot.projectile) {
-    ctx.fillStyle = "#D47E3F";
+  for (const proj of getActiveProjectiles(snapshot)) {
+    ctx.fillStyle =
+      proj.archetype === "cluster" || proj.archetype === "cluster_sub"
+        ? "#52FF2E"
+        : "#D47E3F";
     ctx.beginPath();
-    ctx.arc(
-      snapshot.projectile.x * scaleX,
-      snapshot.projectile.y * scaleY,
-      3,
-      0,
-      Math.PI * 2
-    );
+    ctx.arc(proj.x * scaleX, proj.y * scaleY, 3, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -327,7 +411,7 @@ export function ArenaCanvas({
       if (explosion && explosion.explosionId > vfxRef.current.lastExplosionId) {
         spawnExplosionVfx(vfxRef.current, explosion);
         const directHit = explosion.damages.some((d) => d.directHit);
-        soundEngine.playExplosion(directHit);
+        soundEngine.playExplosion(directHit, explosion.archetype);
       }
 
       const hazardDeath = snap.lastHazardDeath;
@@ -336,20 +420,20 @@ export function ArenaCanvas({
         soundEngine.playAcidSplash();
       }
 
-      if (snap.phase === "projectile" && snap.projectile) {
-        const shotKey = `${snap.turnNumber}:${snap.projectile.ownerPlayerId}`;
+      const activeProjectiles = getActiveProjectiles(snap);
+      if (snap.phase === "projectile" && activeProjectiles.length > 0) {
+        const leadProj = activeProjectiles[0];
+        const shotKey = `${snap.turnNumber}:${leadProj.ownerPlayerId}`;
         if (lastShotKeyRef.current !== shotKey) {
           lastShotKeyRef.current = shotKey;
-          recoilMapRef.current.set(snap.projectile.ownerPlayerId, nowMs + 260);
+          recoilMapRef.current.set(leadProj.ownerPlayerId, nowMs + 260);
         }
         trailTimer += dt;
         if (trailTimer >= 0.03) {
           trailTimer = 0;
-          spawnProjectileTrail(
-            vfxRef.current,
-            snap.projectile.x,
-            snap.projectile.y
-          );
+          for (const proj of activeProjectiles) {
+            spawnProjectileTrail(vfxRef.current, proj.x, proj.y, proj.archetype);
+          }
         }
       }
 
@@ -454,15 +538,8 @@ export function ArenaCanvas({
           }
         }
 
-        if (snap.projectile) {
-          const { x, y } = snap.projectile;
-          ctx.beginPath();
-          ctx.arc(x, y, 7, 0, Math.PI * 2);
-          ctx.fillStyle = "#f97316";
-          ctx.fill();
-          ctx.strokeStyle = "#fef08a";
-          ctx.lineWidth = 2.2;
-          ctx.stroke();
+        for (const proj of activeProjectiles) {
+          drawActiveProjectile(ctx, proj);
         }
 
         drawVfx(ctx, vfxRef.current);

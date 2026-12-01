@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 20:57:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 22:25:00
+// @Last Modified time: 2026-11-30 21:51:00
 
 /**
  * Pure combat damage and victory resolution rules for Frank and Bang.
@@ -16,7 +16,8 @@ const MIN_DAMAGE = 1;
 const FIGHTER_TORSO_CENTER_Y = 24;
 
 /**
- * Calculate effective damage after defense mitigation and splash falloff.
+ * Calculate effective damage after defense mitigation, splash falloff,
+ * and optional projectile damage scaling.
  *
  * Example: 20 ATK vs 5 DEF on a direct hit (ratio 1.0) deals exactly 15 damage.
  */
@@ -24,7 +25,8 @@ export function calculateDamage(
   attackerAtk: number,
   defenderDef: number,
   splashRatio: number = 1,
-  splashResistPct: number = 0
+  splashResistPct: number = 0,
+  damageMultiplier: number = 1
 ): number {
   const clampedSplash = Math.max(0, Math.min(1, splashRatio));
   if (clampedSplash === 0) {
@@ -36,16 +38,21 @@ export function calculateDamage(
   const resistMultiplier = isSplash
     ? Math.max(0.25, 1 - splashResistPct / 100)
     : 1;
+  const scaledDamage =
+    baseHit * clampedSplash * resistMultiplier * Math.max(0.1, damageMultiplier);
 
-  return Math.max(MIN_DAMAGE, Math.round(baseHit * clampedSplash * resistMultiplier));
+  return Math.max(MIN_DAMAGE, Math.round(scaledDamage));
 }
 
 /**
- * Compute effective grenade blast radius including unique part traits.
+ * Compute effective projectile blast radius from a base radius and unique traits.
  */
-export function computeBlastRadius(traits: SpecialTrait[]): number {
+export function computeBlastRadius(
+  traits: SpecialTrait[],
+  baseBlastRadius: number = BASE_GRENADE_BLAST_RADIUS
+): number {
   const bonusPct = getTraitBonus(traits, "blast_radius_pct");
-  return Math.round(BASE_GRENADE_BLAST_RADIUS * (1 + bonusPct / 100));
+  return Math.round(baseBlastRadius * (1 + bonusPct / 100));
 }
 
 /**
@@ -57,7 +64,8 @@ export function applyExplosionDamage(
   impactX: number,
   impactY: number,
   blastRadius: number,
-  attackerAtk: number
+  attackerAtk: number,
+  damageMultiplier: number = 1
 ): { updatedFighters: FighterState[]; damages: DamageEvent[] } {
   const damages: DamageEvent[] = [];
   const updatedFighters = fighters.map((fighter) => {
@@ -78,7 +86,8 @@ export function applyExplosionDamage(
       attackerAtk,
       fighter.defense,
       splashRatio,
-      splashResistPct
+      splashResistPct,
+      damageMultiplier
     );
     const remainingHp = Math.max(0, fighter.hp - damage);
 

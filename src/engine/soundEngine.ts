@@ -1,14 +1,14 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 22:00:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 21:25:00
+// @Last Modified time: 2026-11-30 21:55:00
 
 /**
  * Procedural Web Audio API synthesizer for Frank and Bang combat, Gacha TCG,
  * and Laboratory feedback with zero external audio files.
  */
 
-import type { PartRarity } from "@/domain/types";
+import type { PartRarity, ProjectileArchetype } from "@/domain/types";
 
 const MUTE_STORAGE_KEY = "frank_bang_muted";
 
@@ -159,14 +159,38 @@ class FrankSoundEngine {
     this.playTone(freq, freq * 1.08, 0.045, "triangle", 0.05);
   }
 
-  /** Play compressed spring/whoosh launch sound on grenade throw. */
-  public playGrenadeLaunch() {
+  /** Play archetype-distinct launch sound (bomb spring, missile thrust, or voltaic hum). */
+  public playGrenadeLaunch(archetype: ProjectileArchetype = "bomb") {
+    if (archetype === "missile") {
+      this.playNoiseBurst(0.24, 1600, 0.16);
+      this.playTone(220, 480, 0.22, "sawtooth", 0.11);
+      return;
+    }
+    if (archetype === "cluster" || archetype === "cluster_sub") {
+      this.playTone(620, 280, 0.15, "triangle", 0.11);
+      this.playTone(940, 460, 0.12, "sine", 0.08, 0.03);
+      return;
+    }
     this.playTone(380, 140, 0.18, "sawtooth", 0.12);
     this.playTone(540, 260, 0.12, "sine", 0.08, 0.02);
   }
 
-  /** Play multi-layered grenade explosion blast. */
-  public playExplosion(isDirectHit: boolean) {
+  /** Play multi-layered explosion blast tailored to bomb, missile, or voltaic cluster. */
+  public playExplosion(
+    isDirectHit: boolean,
+    archetype: ProjectileArchetype = "bomb"
+  ) {
+    if (archetype === "missile") {
+      this.playNoiseBurst(0.68, isDirectHit ? 1100 : 780, 0.34);
+      this.playTone(96, 28, 0.56, "sawtooth", 0.24);
+      return;
+    }
+    if (archetype === "cluster" || archetype === "cluster_sub") {
+      const vol = archetype === "cluster_sub" ? 0.18 : 0.24;
+      this.playNoiseBurst(0.32, 2200, vol);
+      this.playTone(460, 120, 0.22, "square", vol * 0.55);
+      return;
+    }
     this.playNoiseBurst(0.52, isDirectHit ? 1400 : 950, 0.28);
     this.playTone(125, 38, 0.42, "sawtooth", 0.2);
     if (isDirectHit) {

@@ -1,14 +1,18 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 22:00:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 21:25:00
+// @Last Modified time: 2026-11-30 21:55:00
 
 /**
  * Envelope-driven visual effects (explosion fireballs, shockwave rings,
- * acid hazard splashes, rising smoke, gravity embers, and floating text).
+ * acid hazard splashes, projectile-specific trails, and floating text).
  */
 
-import type { ExplosionEvent, HazardDeathEvent } from "@/domain/types";
+import type {
+  ExplosionEvent,
+  HazardDeathEvent,
+  ProjectileArchetype,
+} from "@/domain/types";
 
 interface Particle {
   x: number;
@@ -28,6 +32,8 @@ interface Shockwave {
   maxRadius: number;
   age: number;
   life: number;
+  fillRgb?: string;
+  strokeRgb?: string;
 }
 
 interface DamagePopup {
@@ -71,9 +77,44 @@ export function createVfxState(): VfxState {
 }
 
 /**
- * Emit a subtle fuse spark & smoke puff behind an airborne grenade.
+ * Emit projectile-specific exhaust sparks or electric trail puffs in flight.
  */
-export function spawnProjectileTrail(vfx: VfxState, x: number, y: number) {
+export function spawnProjectileTrail(
+  vfx: VfxState,
+  x: number,
+  y: number,
+  archetype: ProjectileArchetype = "bomb"
+) {
+  if (archetype === "missile") {
+    vfx.particles.push({
+      x: x + (Math.random() - 0.5) * 3,
+      y: y + (Math.random() - 0.5) * 3,
+      vx: (Math.random() - 0.5) * 38,
+      vy: -8 + (Math.random() - 0.5) * 20,
+      radius: 3.4 + Math.random() * 2.5,
+      age: 0,
+      life: 0.3 + Math.random() * 0.16,
+      color: Math.random() > 0.35 ? "#D47E3F" : "#FEF08A",
+      gravity: -25,
+    });
+    return;
+  }
+
+  if (archetype === "cluster" || archetype === "cluster_sub") {
+    vfx.particles.push({
+      x: x + (Math.random() - 0.5) * 4,
+      y: y + (Math.random() - 0.5) * 4,
+      vx: (Math.random() - 0.5) * 34,
+      vy: (Math.random() - 0.5) * 28,
+      radius: archetype === "cluster_sub" ? 2 + Math.random() * 1.8 : 2.8 + Math.random() * 2,
+      age: 0,
+      life: 0.28 + Math.random() * 0.14,
+      color: Math.random() > 0.3 ? "#52FF2E" : "#BAE6FD",
+      gravity: 10,
+    });
+    return;
+  }
+
   vfx.particles.push({
     x: x + (Math.random() - 0.5) * 4,
     y: y + (Math.random() - 0.5) * 4,
@@ -89,41 +130,62 @@ export function spawnProjectileTrail(vfx: VfxState, x: number, y: number) {
 
 /**
  * Spawn multi-layered explosion fire, smoke, debris sparks, shockwave, and
- * floating damage popups for a resolved ExplosionEvent.
+ * floating damage popups tailored to the projectile archetype.
  */
 export function spawnExplosionVfx(vfx: VfxState, explosion: ExplosionEvent) {
   vfx.lastExplosionId = explosion.explosionId;
+  const archetype = explosion.archetype ?? "bomb";
+  const isVoltaic = archetype === "cluster" || archetype === "cluster_sub";
+  const isMissile = archetype === "missile";
 
   vfx.shockwaves.push({
     x: explosion.x,
     y: explosion.y,
-    maxRadius: explosion.radius * 1.45,
+    maxRadius: explosion.radius * (isMissile ? 1.55 : 1.45),
     age: 0,
-    life: 0.48,
+    life: isMissile ? 0.56 : 0.44,
+    fillRgb: isVoltaic ? "82, 255, 46" : isMissile ? "212, 126, 63" : "251, 191, 36",
+    strokeRgb: isVoltaic ? "82, 255, 46" : isMissile ? "235, 156, 92" : "249, 115, 22",
   });
 
   // Inner fireball & rising smoke plumes.
-  for (let i = 0; i < 18; i++) {
+  const burstCount = archetype === "cluster_sub" ? 12 : isMissile ? 24 : 18;
+  for (let i = 0; i < burstCount; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const speed = 25 + Math.random() * 95;
-    const isSmoke = i >= 10;
+    const speed = 25 + Math.random() * (isMissile ? 120 : 95);
+    const isSmoke = i >= Math.floor(burstCount * 0.55);
+    const color = isSmoke
+      ? "#475569"
+      : isVoltaic
+        ? i % 2 === 0
+          ? "#52FF2E"
+          : "#BAE6FD"
+        : isMissile
+          ? i % 2 === 0
+            ? "#EB9C5C"
+            : "#fef08a"
+          : i % 2 === 0
+            ? "#fef08a"
+            : "#f97316";
+
     vfx.particles.push({
       x: explosion.x + (Math.random() - 0.5) * 14,
       y: explosion.y + (Math.random() - 0.5) * 14,
       vx: Math.cos(angle) * speed * (isSmoke ? 0.45 : 1),
       vy: Math.sin(angle) * speed * (isSmoke ? 0.35 : 0.9) - (isSmoke ? 40 : 15),
-      radius: isSmoke ? 12 + Math.random() * 12 : 8 + Math.random() * 10,
+      radius: isSmoke ? 11 + Math.random() * 11 : 7 + Math.random() * 10,
       age: 0,
-      life: isSmoke ? 0.85 + Math.random() * 0.4 : 0.38 + Math.random() * 0.2,
-      color: isSmoke ? "#475569" : i % 2 === 0 ? "#fef08a" : "#f97316",
+      life: isSmoke ? 0.8 + Math.random() * 0.35 : 0.36 + Math.random() * 0.2,
+      color,
       gravity: isSmoke ? -28 : 40,
     });
   }
 
   // Hot sparks & flying dirt chunks under gravity.
-  for (let i = 0; i < 20; i++) {
+  const sparkCount = archetype === "cluster_sub" ? 12 : isMissile ? 26 : 20;
+  for (let i = 0; i < sparkCount; i++) {
     const angle = -Math.PI * (0.1 + Math.random() * 0.8);
-    const speed = 110 + Math.random() * 210;
+    const speed = 110 + Math.random() * (isMissile ? 240 : 210);
     vfx.particles.push({
       x: explosion.x,
       y: explosion.y,
@@ -131,8 +193,14 @@ export function spawnExplosionVfx(vfx: VfxState, explosion: ExplosionEvent) {
       vy: Math.sin(angle) * speed,
       radius: 2 + Math.random() * 2.5,
       age: 0,
-      life: 0.55 + Math.random() * 0.45,
-      color: i % 3 === 0 ? "#fb923c" : "#fde047",
+      life: 0.5 + Math.random() * 0.42,
+      color: isVoltaic
+        ? i % 2 === 0
+          ? "#52FF2E"
+          : "#ECEAE4"
+        : i % 3 === 0
+          ? "#fb923c"
+          : "#fde047",
       gravity: 440,
     });
   }
@@ -236,9 +304,9 @@ export function drawVfx(ctx: CanvasRenderingContext2D, vfx: VfxState) {
     ctx.save();
     ctx.beginPath();
     ctx.arc(sw.x, sw.y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(251, 191, 36, ${(alpha * 0.22).toFixed(2)})`;
+    ctx.fillStyle = `rgba(${sw.fillRgb ?? "251, 191, 36"}, ${(alpha * 0.22).toFixed(2)})`;
     ctx.fill();
-    ctx.strokeStyle = `rgba(249, 115, 22, ${(alpha * 0.85).toFixed(2)})`;
+    ctx.strokeStyle = `rgba(${sw.strokeRgb ?? "249, 115, 22"}, ${(alpha * 0.85).toFixed(2)})`;
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.restore();

@@ -1,18 +1,19 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 20:57:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 21:20:00
+// @Last Modified time: 2026-11-30 21:52:00
 
 /**
  * Pure Host-Authoritative match state machine for Frank and Bang.
- * Supports 1v1 and 2v2 (up to 4 players), 2D destructible Worms maps
- * (floating islands, double deck, cavern canyons), continuous gravity with
- * instant acid/out-of-bounds death, jumping physics, and turn orchestration.
+ * Supports 1v1 and 2v2 (up to 4 players), 2D destructible Worms maps,
+ * multi-projectile ballistics (bomb, demolition missile, voltaic cluster),
+ * continuous gravity with instant acid/out-of-bounds death, and turn orchestration.
  */
 
 import { applyExplosionDamage, determineWinningTeam } from "./combatEngine";
 import {
   checkGrenadeImpact,
+  createClusterSubProjectiles,
   createGrenadeProjectile,
   GRAVITY_PX_PER_SEC2,
   stepGrenadeProjectile,
@@ -34,7 +35,9 @@ import { getArenaDimensions } from "./terrainEngine";
 import type {
   CreatureAppearance,
   CreatureStats,
+  ExplosionEvent,
   FighterState,
+  GrenadeProjectile,
   HazardDeathEvent,
   MapArchetypeSelection,
   MatchSnapshot,
@@ -183,6 +186,7 @@ export function createInitialMatchState(
     teams,
     fighters,
     projectile: null,
+    projectiles: [],
     lastExplosion: null,
     lastHazardDeath: null,
     winnerPlayerId: null,
@@ -226,6 +230,7 @@ export function advanceHostTurn(snapshot: MatchSnapshot): MatchSnapshot {
     turnSecondsLeft: getTurnDurationSeconds(nextFighter),
     fighters: refreshedFighters,
     projectile: null,
+    projectiles: [],
   };
 }
 
@@ -344,12 +349,13 @@ export function applyPlayerCommand(
     };
   }
 
-  // Launch grenade projectile and lock further actions during flight.
+  // Launch projectile and lock further actions during flight.
   const projectile = createGrenadeProjectile(activeFighter, command.powerRatio);
   return {
     ...snapshot,
     phase: "projectile",
     projectile,
+    projectiles: [projectile],
   };
 }
 
@@ -525,6 +531,7 @@ export function stepHostSimulation(
         ...snapshot,
         fighters: steppedFighters,
         projectile: null,
+        projectiles: [],
         lastHazardDeath: nextHazardDeath,
         winnerTeamId: victory.winnerTeamId,
         winnerPlayerId: victory.winnerPlayerId,
@@ -549,92 +556,140 @@ export function stepHostSimulation(
       : updatedSnapshot;
   }
 
-  if (!snapshot.projectile) {
-    return advanceHostTurn({
-      ...snapshot,
-      fighters: steppedFighters,
-      lastHazardDeath: nextHazardDeath,
-    });
-  }
+  const activeList: GrenadeProjectile[] =
+    snapshot.projectiles && snapshot.projectiles.length > 0
+      ? snapshot.projectiles
+      : snapshot.projectile
+        ? [snapshot.projectile]
+        : [];
 
-  const movedProjectile = stepGrenadeProjectile(snapshot.projectile, dtSeconds);
-  const collision = checkGrenadeImpact(
-    movedProjectile,
-    snapshot.terrainWidth,
-    snapshot.terrainHeight,
-    grid,
-    steppedFighters
-  );
-
-  if (collision === "none") {
-    return {
-      ...snapshot,
-      fighters: steppedFighters,
-      lastHazardDeath: nextHazardDeath,
-      projectile: movedProjectile,
-    };
-  }
-
-  if (collision === "out_of_bounds") {
+  if (activeList.length === 0) {
     return advanceHostTurn({
       ...snapshot,
       fighters: steppedFighters,
       lastHazardDeath: nextHazardDeath,
       projectile: null,
+      projectiles: [],
     });
   }
 
-  // Record crater incrementally and reconstruct 2D terrain grid.
-  const nextCraters = [
-    ...snapshot.craters,
-    {
-      x: Math.round(movedProjectile.x),
-      y: Math.round(movedProjectile.y),
-      radius: movedProjectile.blastRadius,
-    },
-  ];
-  const carvedGrid = getTerrain2DForSnapshot({
-    ...snapshot,
-    craters: nextCraters,
-  });
+  let currentCraters = snapshot.craters;
+  let currentGrid = grid;
+  let currentFighters = steppedFighters;
+  let latestExplosion: ExplosionEvent | null = snapshot.lastExplosion;
+  let nextExplosionId = snapshot.lastExplosion?.explosionId ?? 0;
+  const remainingProjectiles: GrenadeProjectile[] = [];
 
-  const { updatedFighters, damages } = applyExplosionDamage(
-    steppedFighters,
-    movedProjectile.x,
-    movedProjectile.y,
-    movedProjectile.blastRadius,
-    movedProjectile.attackerAtk
-  );
+  for (const activeProj of activeList) {
+    const movedProjectile = stepGrenadeProjectile(activeProj, dtSeconds);
+    const collision = checkGrenadeImpact(
+      movedProjectile,
+      snapshot.terrainWidth,
+      snapshot.terrainHeight,
+      currentGrid,
+      currentFighters
+    );
 
-  const settledFighters = updatedFighters.map((fighter) => {
-    if (fighter.hp <= 0) {
-      return fighter;
+    if (collision === "none") {
+      remainingProjectiles.push(movedProjectile);
+      continue;
     }
-    return hasSolidSupport(carvedGrid, fighter.x, fighter.y)
-      ? fighter
-      : { ...fighter, grounded: false };
-  });
 
-  const victory = buildVictoryResolution(settledFighters);
-  const nextExplosionId = (snapshot.lastExplosion?.explosionId ?? 0) + 1;
+    if (collision === "out_of_bounds") {
+      continue;
+    }
 
-  const resolved: MatchSnapshot = {
-    ...snapshot,
-    craters: nextCraters,
-    fighters: settledFighters,
-    projectile: null,
-    lastExplosion: {
+    currentCraters = [
+      ...currentCraters,
+      {
+        x: Math.round(movedProjectile.x),
+        y: Math.round(movedProjectile.y),
+        radius: movedProjectile.blastRadius,
+      },
+    ];
+    currentGrid = getTerrain2DForSnapshot({
+      ...snapshot,
+      craters: currentCraters,
+    });
+
+    const { updatedFighters, damages } = applyExplosionDamage(
+      currentFighters,
+      movedProjectile.x,
+      movedProjectile.y,
+      movedProjectile.blastRadius,
+      movedProjectile.attackerAtk,
+      movedProjectile.damageMultiplier ?? 1
+    );
+
+    currentFighters = updatedFighters.map((fighter) => {
+      if (fighter.hp <= 0) {
+        return fighter;
+      }
+      return hasSolidSupport(currentGrid, fighter.x, fighter.y)
+        ? fighter
+        : { ...fighter, grounded: false };
+    });
+
+    nextExplosionId += 1;
+    latestExplosion = {
       explosionId: nextExplosionId,
       x: Math.round(movedProjectile.x),
       y: Math.round(movedProjectile.y),
       radius: movedProjectile.blastRadius,
+      archetype: movedProjectile.archetype,
       damages,
-    },
-    lastHazardDeath: nextHazardDeath,
-    winnerPlayerId: victory.winnerPlayerId,
-    winnerTeamId: victory.winnerTeamId,
-    phase: victory.winnerTeamId ? "finished" : "aiming",
-  };
+    };
 
-  return victory.winnerTeamId ? resolved : advanceHostTurn(resolved);
+    if (
+      movedProjectile.archetype === "cluster" &&
+      (movedProjectile.clusterCount ?? 0) > 0
+    ) {
+      remainingProjectiles.push(
+        ...createClusterSubProjectiles(
+          movedProjectile,
+          movedProjectile.x,
+          movedProjectile.y
+        )
+      );
+    }
+  }
+
+  const victory = buildVictoryResolution(currentFighters);
+  if (victory.winnerTeamId) {
+    return {
+      ...snapshot,
+      craters: currentCraters,
+      fighters: currentFighters,
+      projectile: null,
+      projectiles: [],
+      lastExplosion: latestExplosion,
+      lastHazardDeath: nextHazardDeath,
+      winnerPlayerId: victory.winnerPlayerId,
+      winnerTeamId: victory.winnerTeamId,
+      phase: "finished",
+    };
+  }
+
+  if (remainingProjectiles.length > 0) {
+    return {
+      ...snapshot,
+      phase: "projectile",
+      craters: currentCraters,
+      fighters: currentFighters,
+      projectile: remainingProjectiles[0],
+      projectiles: remainingProjectiles,
+      lastExplosion: latestExplosion,
+      lastHazardDeath: nextHazardDeath,
+    };
+  }
+
+  return advanceHostTurn({
+    ...snapshot,
+    craters: currentCraters,
+    fighters: currentFighters,
+    projectile: null,
+    projectiles: [],
+    lastExplosion: latestExplosion,
+    lastHazardDeath: nextHazardDeath,
+  });
 }

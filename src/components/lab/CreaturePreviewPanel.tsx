@@ -3,7 +3,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 22:00:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 21:02:00
+// @Last Modified time: 2026-11-30 21:55:00
 
 /**
  * Interactive dual live Canvas preview of the player's assembled creature
@@ -155,16 +155,25 @@ export function CreaturePreviewPanel({
             maxHp: 100,
           });
 
-          // Animated copper aiming trajectory preview dots.
+          // Animated aiming trajectory preview dots reflecting projectile speed & gravity.
+          const projCfg = loadout.projectile?.projectileConfig;
+          const speedScale = projCfg?.speedScale ?? 1;
+          const gravityScale = projCfg?.gravityScale ?? 1;
           const rad = (previewAngle * Math.PI) / 180;
-          const speed = 390;
+          const speed = 390 * speedScale;
           const vx = Math.cos(rad) * speed * facing;
           const vy = -Math.sin(rad) * speed;
-          ctx.fillStyle = "#EB9C5C";
+          ctx.fillStyle =
+            projCfg?.archetype === "cluster"
+              ? "#52FF2E"
+              : projCfg?.archetype === "missile"
+                ? "#D47E3F"
+                : "#EB9C5C";
           for (let step = 1; step <= 6; step++) {
             const t = step * 0.065;
             const dotX = fighterX + facing * 18 + vx * t;
-            const dotY = fighterY - 32 + vy * t + 0.5 * 520 * t * t;
+            const dotY =
+              fighterY - 32 + vy * t + 0.5 * 520 * gravityScale * t * t;
             ctx.beginPath();
             ctx.arc(dotX, dotY, 2.4, 0, Math.PI * 2);
             ctx.fill();

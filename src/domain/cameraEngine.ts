@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 21:58:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 23:06:30
+// @Last Modified time: 2026-11-30 21:52:00
 
 /**
  * Pure 2D cinematic camera controller for large destructible battlefields.
@@ -311,8 +311,30 @@ export function stepCamera(
   };
 
   // Trigger dramatic impact hold & shake once per unique explosionId.
+  // When cluster sub-munitions are still airborne, keep tracking them with shake.
   const explosion = snapshot.lastExplosion;
   if (explosion && explosion.explosionId > camera.lastExplosionId) {
+    if (snapshot.phase === "projectile" && snapshot.projectile) {
+      const target = clampCameraPosition(
+        snapshot.projectile.x - nextVp.viewW / 2,
+        snapshot.projectile.y - nextVp.viewH * 0.5,
+        nextVp.viewW,
+        nextVp.viewH,
+        snapshot.terrainWidth,
+        snapshot.terrainHeight
+      );
+      const factor = 1 - Math.exp(-PROJECTILE_EASE_SPEED * safeDt);
+      return {
+        ...camera,
+        ...zoomFields,
+        x: camera.x + (target.x - camera.x) * factor,
+        y: camera.y + (target.y - camera.y) * factor,
+        mode: "follow_projectile",
+        shakeIntensity: INITIAL_SHAKE_PX,
+        lastExplosionId: explosion.explosionId,
+      };
+    }
+
     const target = clampCameraPosition(
       explosion.x - nextVp.viewW / 2,
       explosion.y - nextVp.viewH * 0.55,

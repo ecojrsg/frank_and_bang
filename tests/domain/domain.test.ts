@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 20:59:45
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-30 21:28:00
+// @Last Modified time: 2026-11-30 21:57:00
 
 /**
  * Unit tests for Frank and Bang pure domain modules:
@@ -1081,5 +1081,231 @@ describe("2D Worms terrain, multi-level overhangs, acid fall death & lobby map c
     const updatedLobby = setLobbyMapArchetype(lobby, "double_deck");
     expect(updatedLobby.mapArchetype).toBe("double_deck");
     expect(updatedLobby.teams.team1.name).toBe("Titanes");
+  });
+});
+
+describe("5th slot projectile parts, ballistics & voltaic cluster splitting", () => {
+  it("maps projectile_config & cluster_split_count from catalog and computes 5-slot stats", () => {
+    const bomb = mapCatalogRowToPart(
+      {
+        id: "proj_frank_bomb",
+        name: "Bomba Frankenstein",
+        slot: "projectile",
+        rarity: "normal",
+        asset_path: "parts/projectile/proj_frank_bomb.svg",
+        card_asset_path: null,
+        sprite_asset_path: "sprites/projectile/proj_frank_bomb.svg",
+        description: "Bomba estandar.",
+        hp_delta: 0,
+        atk_delta: 0,
+        def_delta: 0,
+        mov_delta: 0,
+        trait: null,
+        projectile_config: {
+          archetype: "bomb",
+          gravityScale: 1,
+          speedScale: 1,
+          blastRadius: 64,
+          damageMultiplier: 1,
+          clusterCount: 0,
+        },
+        is_starter: true,
+        is_active: true,
+      },
+      TEST_SUPABASE_URL
+    );
+
+    const cluster = mapCatalogRowToPart(
+      {
+        id: "proj_voltaic_cluster",
+        name: "Racimo Voltaico",
+        slot: "projectile",
+        rarity: "unique",
+        asset_path: "parts/projectile/proj_voltaic_cluster.svg",
+        card_asset_path: null,
+        sprite_asset_path: "sprites/projectile/proj_voltaic_cluster.svg",
+        description: "Se divide en 3 micro-cargas.",
+        hp_delta: 0,
+        atk_delta: 1,
+        def_delta: 0,
+        mov_delta: 0,
+        trait: {
+          id: "voltaic_split",
+          name: "Fragmentacion Voltaica",
+          description: "Al impactar se divide en 3 micro-cargas electricas.",
+          effectType: "cluster_split_count",
+          effectValue: 3,
+        },
+        projectile_config: {
+          archetype: "cluster",
+          gravityScale: 1,
+          speedScale: 1,
+          blastRadius: 48,
+          damageMultiplier: 0.55,
+          clusterCount: 3,
+          subBlastRadius: 38,
+          subDamageMultiplier: 0.48,
+        },
+        is_starter: false,
+        is_active: true,
+      },
+      TEST_SUPABASE_URL
+    );
+
+    expect(bomb.slot).toBe("projectile");
+    expect(bomb.projectileConfig?.blastRadius).toBe(64);
+    expect(cluster.spriteUrl).toContain("sprites/projectile/proj_voltaic_cluster.svg");
+    expect(cluster.trait?.effectType).toBe("cluster_split_count");
+
+    const catalog = buildSampleCatalog();
+    const fourPartLoadout: Loadout = {
+      head: catalog[0],
+      torso: catalog[1],
+      arms: catalog[2],
+      legs: catalog[3],
+    };
+    const fivePartStats = computeCreatureStats({
+      ...fourPartLoadout,
+      projectile: cluster,
+    });
+    const fourPartStats = computeCreatureStats(fourPartLoadout);
+    expect(fivePartStats.attack).toBe(fourPartStats.attack + 1);
+    expect(fivePartStats.activeTraits).toHaveLength(1);
+    expect(fivePartStats.activeTraits[0].effectType).toBe("cluster_split_count");
+  });
+
+  it("models Copper Missile faster/flatter arc, 94px blast radius and 0.8x damage", () => {
+    const catalog = buildSampleCatalog();
+    const stats = computeCreatureStats({
+      head: catalog[0],
+      torso: catalog[1],
+      arms: catalog[2],
+      legs: catalog[3],
+    });
+    const match = createInitialMatchState(
+      "MISL01",
+      77,
+      [
+        {
+          playerId: "p1",
+          displayName: "Attacker",
+          role: "host",
+          teamId: "team1",
+          stats,
+          rarityAccent: "rare",
+          appearance: {
+            ...TEST_APPEARANCE,
+            projectileId: "proj_copper_missile",
+            projectileConfig: {
+              archetype: "missile",
+              gravityScale: 0.58,
+              speedScale: 1.22,
+              blastRadius: 94,
+              damageMultiplier: 0.8,
+              clusterCount: 0,
+            },
+          },
+        },
+        {
+          playerId: "p2",
+          displayName: "Defender",
+          role: "guest",
+          teamId: "team2",
+          stats,
+          rarityAccent: "normal",
+          appearance: TEST_APPEARANCE,
+        },
+      ],
+      TEST_TEAMS,
+      "double_deck"
+    );
+
+    const shooter = match.fighters.find((f) => f.playerId === "p1")!;
+    const bombShooter = {
+      ...shooter,
+      appearance: { ...TEST_APPEARANCE, projectileConfig: null },
+    };
+
+    const bombProj = createGrenadeProjectile(bombShooter, 0.8);
+    const missileProj = createGrenadeProjectile(shooter, 0.8);
+
+    expect(Math.abs(missileProj.vx)).toBeGreaterThan(Math.abs(bombProj.vx));
+    expect(missileProj.blastRadius).toBe(94);
+    expect(missileProj.damageMultiplier).toBe(0.8);
+
+    const steppedBomb = stepGrenadeProjectile(bombProj, 0.5);
+    const steppedMissile = stepGrenadeProjectile(missileProj, 0.5);
+    expect(steppedMissile.vy - missileProj.vy).toBeLessThan(
+      steppedBomb.vy - bombProj.vy
+    );
+
+    // 20 ATK vs 5 DEF = 15 base -> 0.8x = 12 damage on direct hit.
+    expect(calculateDamage(20, 5, 1, 0, 0.8)).toBe(12);
+  });
+
+  it("splits Voltaic Cluster into 3 sub-munitions and finishes cascade before turn ends", () => {
+    const catalog = buildSampleCatalog();
+    const stats = computeCreatureStats({
+      head: catalog[0],
+      torso: catalog[1],
+      arms: catalog[2],
+      legs: catalog[3],
+    });
+
+    const match = createInitialMatchState(
+      "CLST01",
+      128,
+      [
+        {
+          playerId: "p1",
+          displayName: "Tesla",
+          role: "host",
+          teamId: "team1",
+          stats,
+          rarityAccent: "unique",
+          appearance: {
+            ...TEST_APPEARANCE,
+            projectileId: "proj_voltaic_cluster",
+            projectileConfig: {
+              archetype: "cluster",
+              gravityScale: 1,
+              speedScale: 1,
+              blastRadius: 48,
+              damageMultiplier: 0.55,
+              clusterCount: 3,
+              subBlastRadius: 38,
+              subDamageMultiplier: 0.48,
+            },
+          },
+        },
+        {
+          playerId: "p2",
+          displayName: "Target",
+          role: "guest",
+          teamId: "team2",
+          stats,
+          rarityAccent: "normal",
+          appearance: TEST_APPEARANCE,
+        },
+      ],
+      TEST_TEAMS,
+      "double_deck"
+    );
+
+    let fired = applyPlayerCommand(match, "p1", { type: "fire", powerRatio: 0.45 });
+    expect(fired.phase).toBe("projectile");
+    expect(fired.projectiles).toHaveLength(1);
+
+    let sawSplit = false;
+    for (let tick = 0; tick < 360 && fired.phase === "projectile"; tick++) {
+      fired = stepHostSimulation(fired, 1 / 30);
+      if ((fired.projectiles?.length ?? 0) === 3) {
+        sawSplit = true;
+      }
+    }
+
+    expect(sawSplit).toBe(true);
+    expect(fired.craters.length).toBeGreaterThanOrEqual(2);
+    expect(fired.phase).not.toBe("projectile");
   });
 });

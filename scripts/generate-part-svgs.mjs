@@ -663,6 +663,167 @@ function buildReactorCoreTorsoSvg() {
 }
 
 /**
+ * Render Normal Projectile: Bomba Frankenstein stitched iron sphere with copper fuse.
+ */
+function buildFrankBombProjectileSvg() {
+  const basePlan = { x: 0, y: 0, w: 94, d: 70, r: 6 };
+  const projection = fitProjection(
+    [...boxCorners(basePlan, 0, 74)],
+    WIDTH,
+    HEIGHT,
+    { pad: 24, azimuth: 44, elevation: 30 }
+  );
+  const body = [...buildBasePlinth(basePlan, projection)];
+
+  // Lower cast-iron bomb collar & main stitched sphere drum.
+  body.push(solidSvg(cylinder(47, 35, 13, 8, 12, projection), { tone: "lo" }));
+  body.push(
+    solidSvg(cylinder(47, 35, 22, 16, 28, projection), {
+      tone: "hi",
+      inner:
+        lineSvg(ring(47, 35, 22, 30, projection), { tone: "lit" }) +
+        lineSvg(knurl(47, 35, 22, 24, 36, 16, projection), { tone: "lo" }),
+    })
+  );
+  // Top cap & copper fuse collar.
+  body.push(solidSvg(cylinder(47, 35, 16, 44, 7, projection), { tone: "mid" }));
+  body.push(solidSvg(cylinder(47, 35, 7, 51, 9, projection), { tone: "hi", lit: true }));
+
+  // Glowing fuse cord & spark tip.
+  body.push(
+    wireSvg(iso([47, 35, 60], projection), iso([68, 22, 70], projection), {
+      via: [iso([56, 28, 72], projection)],
+      tone: "lit",
+      dashed: true,
+    })
+  );
+
+  return figureSvg({
+    width: WIDTH,
+    height: HEIGHT,
+    label: "Bomba Frankenstein - ilustracion isometrica",
+    body,
+    standalone: "dark",
+  });
+}
+
+/**
+ * Render Rare Projectile: Misil Demoledor de Cobre with tail fins and thruster.
+ */
+function buildCopperMissileProjectileSvg() {
+  const basePlan = { x: 0, y: 0, w: 106, d: 74, r: 6 };
+  const projection = fitProjection(
+    [...boxCorners(basePlan, 0, 72)],
+    WIDTH,
+    HEIGHT,
+    { pad: 22, azimuth: 45, elevation: 30 }
+  );
+  const body = [...buildBasePlinth(basePlan, projection)];
+
+  // Launcher cradle rails.
+  body.push(
+    solidSvg(slabOf({ x: 18, y: 20, w: 66, d: 34, r: 4 }, 8, 10, projection, 5), {
+      tone: "lo",
+    })
+  );
+
+  // Tail stabilizer fins & rear thruster nozzle.
+  body.push(
+    solidSvg(slabOf({ x: 12, y: 12, w: 18, d: 50, r: 3 }, 22, 24, projection, 5), {
+      tone: "mid",
+    })
+  );
+  body.push(
+    solidSvg(slabOf({ x: 10, y: 28, w: 14, d: 18, r: 3 }, 26, 16, projection, 4), {
+      tone: "hi",
+      lit: true,
+    })
+  );
+
+  // Main copper cylindrical warhead body along X.
+  const missileHull = { x: 24, y: 23, w: 54, d: 28, r: 6 };
+  const band = topTicks(34, 72, 6, 3, 25, 48, [3, 5], projection, "x");
+  body.push(
+    solidSvg(slabOf(missileHull, 20, 26, projection, 8, 0.7), {
+      tone: "hi",
+      inner:
+        lineSvg(sideSeam(missileHull, 33, projection), { tone: "lit" }) +
+        lineSvg(band.minor, { tone: "lo" }) +
+        lineSvg(band.major, { tone: "mid" }),
+    })
+  );
+
+  // Pointed nose cone cap.
+  body.push(
+    solidSvg(slabOf({ x: 76, y: 27, w: 18, d: 20, r: 5 }, 23, 20, projection, 6, 0.5), {
+      tone: "hi",
+      lit: true,
+    })
+  );
+
+  return figureSvg({
+    width: WIDTH,
+    height: HEIGHT,
+    label: "Misil Demoledor de Cobre - ilustracion isometrica",
+    body,
+    standalone: "dark",
+  });
+}
+
+/**
+ * Render Unique Projectile: Racimo Voltaico containment pod with 3 sub-cells.
+ */
+function buildVoltaicClusterProjectileSvg() {
+  const basePlan = { x: 0, y: 0, w: 102, d: 76, r: 7 };
+  const projection = fitProjection(
+    [...boxCorners(basePlan, 0, 78)],
+    WIDTH,
+    HEIGHT,
+    { pad: 22, azimuth: 45, elevation: 31 }
+  );
+  const body = [...buildBasePlinth(basePlan, projection)];
+
+  // Core pod base & containment ring.
+  body.push(solidSvg(cylinder(51, 38, 22, 10, 12, projection), { tone: "mid" }));
+  body.push(lineSvg(ring(51, 38, 24, 24, projection), { tone: "lit" }));
+
+  // 3 triangularly arranged voltaic sub-munitions protruding from pod.
+  const subPositions = [
+    [35, 30],
+    [67, 30],
+    [51, 52],
+  ];
+  for (const [sx, sy] of subPositions) {
+    body.push(solidSvg(cylinder(sx, sy, 9.5, 18, 28, projection), { tone: "hi" }));
+    body.push(solidSvg(cylinder(sx, sy, 7, 46, 9, projection), { tone: "hi", lit: true }));
+  }
+
+  // Voltaic induction arcs linking all 3 sub-cells.
+  body.push(
+    wireSvg(iso([35, 30, 56], projection), iso([67, 30, 56], projection), {
+      via: [iso([51, 38, 68], projection)],
+      tone: "lit",
+      dashed: true,
+    })
+  );
+  body.push(
+    wireSvg(iso([67, 30, 56], projection), iso([51, 52, 56], projection), {
+      via: [iso([62, 46, 66], projection)],
+      tone: "lit",
+      dashed: true,
+    })
+  );
+
+  return figureSvg({
+    width: WIDTH,
+    height: HEIGHT,
+    label: "Racimo Voltaico - ilustracion isometrica",
+    body,
+    standalone: "dark",
+  });
+}
+
+/**
  * Write one SVG file ensuring parent directories exist.
  */
 function writeAsset(relativePath, svgContent) {
@@ -685,6 +846,9 @@ function main() {
   writeAsset("parts/legs/legs_peg_struts.svg", buildPegStrutsLegsSvg());
   writeAsset("parts/legs/legs_coil_springs.svg", buildCoilSpringsLegsSvg());
   writeAsset("parts/legs/legs_hydraulic_walkers.svg", buildHydraulicWalkersLegsSvg());
+  writeAsset("parts/projectile/proj_frank_bomb.svg", buildFrankBombProjectileSvg());
+  writeAsset("parts/projectile/proj_copper_missile.svg", buildCopperMissileProjectileSvg());
+  writeAsset("parts/projectile/proj_voltaic_cluster.svg", buildVoltaicClusterProjectileSvg());
   writeAsset("cards/card_back.svg", buildCardBackSvg());
 }
 
