@@ -4,12 +4,13 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-}
         NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
         NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
     container_name: frank-and-bang
     restart: unless-stopped
     ports:
-      - "${PORT:-3000}:3000"
+      - "${HOST_BIND:-127.0.0.1}:${PORT:-3000}:3000"
     environment:
       - NODE_ENV=production

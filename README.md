@@ -139,11 +139,11 @@ pnpm run build
 pnpm start
 ```
 
-### Despliegue con Docker (Producción en servidor)
+### Despliegue con Docker (Producción en servidor con Plesk / Nginx)
 
-El proyecto incluye [`Dockerfile`](Dockerfile), [`.dockerignore`](.dockerignore) y [`docker-compose.yml`](docker-compose.yml) basados en `node:22-alpine` y Next.js `output: "standalone"`.
+El proyecto incluye [`Dockerfile`](Dockerfile), [`.dockerignore`](.dockerignore), [`docker-compose.yml`](docker-compose.yml) y [`.env.example`](.env.example) basados en `node:22-alpine` y Next.js `output: "standalone"`.
 
-1. En el servidor, crea `.env` en la raíz a partir de `.env.example` con tus credenciales de Supabase:
+1. En el servidor, crea `.env` en la raíz a partir de `.env.example` e incluye `HOST_BIND`, `PORT`, `NEXT_PUBLIC_APP_URL` y tus credenciales de Supabase:
 
 ```bash
 cp .env.example .env
@@ -159,11 +159,13 @@ docker compose up -d --build
 
 ```bash
 docker build -t frank-and-bang .
-docker run -d -p 3000:3000 --name frank-and-bang frank-and-bang
+docker run -d -p 127.0.0.1:3000:3000 --name frank-and-bang frank-and-bang
 ```
 
+4. **Proxy inverso Nginx en Plesk:** apunta tu regla *Docker Proxy Rule* o directiva `proxy_pass` hacia `http://127.0.0.1:${PORT}` (enviando `Host`, `X-Forwarded-Host` y `X-Forwarded-Proto`). El *middleware* de Next.js respeta esos encabezados y `NEXT_PUBLIC_APP_URL` al redirigir sesiones autenticadas.
+
 > [!NOTE]
-> Durante la fase `builder`, el `Dockerfile` filtra únicamente las variables públicas `NEXT_PUBLIC_*` desde `.env` hacia `.env.production` y elimina `.env` antes de generar la imagen final, por lo que `SUPABASE_SERVICE_ROLE_KEY` nunca queda dentro del contenedor en ejecución. Al arrancar, el servidor carga `.env.production` con `node --env-file=.env.production server.js`.
+> Durante la fase `builder`, el `Dockerfile` copia `pnpm-workspace.yaml` (para permitir los *build scripts* de Tailwind/esbuild/sharp), filtra únicamente las variables públicas `NEXT_PUBLIC_*` desde `.env` hacia `.env.production` y elimina `.env` antes de generar la imagen final. Así `SUPABASE_SERVICE_ROLE_KEY` nunca entra en el contenedor en ejecución.
 
 ---
 

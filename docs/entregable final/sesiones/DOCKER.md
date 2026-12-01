@@ -11,23 +11,29 @@
 
 1. **Next.js `output: "standalone"` condicional (`next.config.ts`):**
    - Habilita `output: "standalone"` cuando `DOCKER_BUILD=1` (definido en la etapa `builder` del `Dockerfile`) para generar `.next/standalone/server.js` dentro de Linux Alpine, evitando fallos de symlinks `EPERM` al compilar en Windows sin Developer Mode (`pnpm run build`).
-2. **Sanitización de `.env` durante el build (`Dockerfile` + `.dockerignore`):**
+2. **Corrección `pnpm-workspace.yaml` (`ERR_PNPM_IGNORED_BUILDS`):**
+   - La etapa `deps` del `Dockerfile` copia `package.json`, `pnpm-lock.yaml` y **`pnpm-workspace.yaml`** para habilitar `allowBuilds` (`@tailwindcss/oxide`, `esbuild`, `sharp`) al ejecutar `pnpm install --frozen-lockfile`.
+3. **Sanitización de `.env` durante el build (`Dockerfile` + `.dockerignore`):**
    - `.dockerignore` excluye `node_modules`, `.next`, `.git`, `.worktrees`, `.env.local`, `docs`, `assets`, `supabase` y `tests`, pero permite que `.env` entre únicamente a la etapa `builder`.
-   - En un único paso `RUN` dentro de `builder`, el `Dockerfile` extrae solo las líneas `^NEXT_PUBLIC_[A-Za-z0-9_]+=` desde `.env` hacia `.env.production`, elimina `.env` de inmediato y aplica posibles `ARG` de `docker build` / `docker-compose.yml` antes de ejecutar `pnpm run build`.
-   - De este modo, **las variables públicas `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` quedan cargadas tanto en el bundle cliente como en el servidor SSR/middleware**, mientras `SUPABASE_SERVICE_ROLE_KEY` jamás entra en la imagen `runner`.
-3. **Usuario no-root y arranque Node 22 (`Dockerfile` + `docker-compose.yml`):**
+   - En un único paso `RUN` dentro de `builder`, el `Dockerfile` extrae solo las líneas `^NEXT_PUBLIC_[A-Za-z0-9_]+=` (`NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) desde `.env` hacia `.env.production`, elimina `.env` de inmediato y aplica posibles `ARG` antes de `pnpm run build`.
+4. **Soporte Plesk + Proxy Inverso Nginx (`docker-compose.yml`, `.env.example`, `src/middleware.ts`):**
+   - `.env.example` incluye `HOST_BIND=127.0.0.1`, `PORT=3000`, `NEXT_PUBLIC_APP_URL=https://tu-dominio.com` y las credenciales de Supabase para levantar directamente con `docker compose up -d --build`.
+   - `docker-compose.yml` publica `"${HOST_BIND:-127.0.0.1}:${PORT:-3000}:3000"` para que Nginx/Plesk haga `proxy_pass` seguro al puerto local sin exponer Node directo a Internet.
+   - `src/middleware.ts` utiliza `buildRedirectUrl` para respetar `x-forwarded-host` / `x-forwarded-proto` y `NEXT_PUBLIC_APP_URL` en redirecciones `/login` y `/menu`.
+5. **Usuario no-root y arranque Node 22 (`Dockerfile`):**
    - La etapa `runner` ejecuta bajo el usuario `nextjs:nodejs` (`uid/gid 1001`), incluye `HEALTHCHECK` contra `/login` e inicia con `node --env-file=.env.production server.js`.
-   - `docker-compose.yml` soporta despliegue directo con `docker compose up -d --build` leyendo `.env` automáticamente.
 
 ---
 
 ## 2. Archivos Creados / Modificados
 
-- `next.config.ts` (`output: "standalone"`)
+- `next.config.ts` (`output: "standalone"` condicional con `DOCKER_BUILD=1`)
 - `.dockerignore`
-- `Dockerfile` (multietapa `deps` → `builder` → `runner`)
+- `Dockerfile` (multietapa `deps` con `pnpm-workspace.yaml` → `builder` → `runner`)
 - `docker-compose.yml`
-- `README.md` (guía de despliegue Docker en producción)
+- `.env.example` (completo con `HOST_BIND`, `PORT`, `NEXT_PUBLIC_APP_URL` y Supabase)
+- `src/middleware.ts` (redirecciones seguras detrás de proxy Nginx/Plesk)
+- `README.md` (guía de despliegue Docker + Plesk Nginx)
 - `docs/entregable final/sesiones/DOCKER.md`
 
 ---

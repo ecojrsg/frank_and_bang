@@ -9,7 +9,7 @@ FROM node:22-alpine AS deps
 WORKDIR /app
 
 RUN npm install -g pnpm@11.6.0
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 FROM node:22-alpine AS builder
@@ -19,6 +19,7 @@ RUN npm install -g pnpm@11.6.0
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
+ARG NEXT_PUBLIC_APP_URL=""
 ARG NEXT_PUBLIC_SUPABASE_URL=""
 ARG NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=""
 ARG NEXT_PUBLIC_SUPABASE_ANON_KEY=""
@@ -30,7 +31,7 @@ RUN : > .env.production \
       tr -d '\r' < .env | grep -E '^NEXT_PUBLIC_[A-Za-z0-9_]+=' > .env.production || true; \
       rm -f .env; \
     fi \
- && for key in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY NEXT_PUBLIC_SUPABASE_ANON_KEY; do \
+ && for key in NEXT_PUBLIC_APP_URL NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY NEXT_PUBLIC_SUPABASE_ANON_KEY; do \
       eval "val=\$$key"; \
       if [ -n "$val" ]; then \
         grep -v -E "^${key}=" .env.production > .env.production.tmp || true; \
