@@ -139,6 +139,32 @@ pnpm run build
 pnpm start
 ```
 
+### Despliegue con Docker (Producción en servidor)
+
+El proyecto incluye [`Dockerfile`](Dockerfile), [`.dockerignore`](.dockerignore) y [`docker-compose.yml`](docker-compose.yml) basados en `node:22-alpine` y Next.js `output: "standalone"`.
+
+1. En el servidor, crea `.env` en la raíz a partir de `.env.example` con tus credenciales de Supabase:
+
+```bash
+cp .env.example .env
+```
+
+2. **Opción A — Con Docker Compose (Recomendada):**
+
+```bash
+docker compose up -d --build
+```
+
+3. **Opción B — Con `docker build` y `docker run`:**
+
+```bash
+docker build -t frank-and-bang .
+docker run -d -p 3000:3000 --name frank-and-bang frank-and-bang
+```
+
+> [!NOTE]
+> Durante la fase `builder`, el `Dockerfile` filtra únicamente las variables públicas `NEXT_PUBLIC_*` desde `.env` hacia `.env.production` y elimina `.env` antes de generar la imagen final, por lo que `SUPABASE_SERVICE_ROLE_KEY` nunca queda dentro del contenedor en ejecución. Al arrancar, el servidor carga `.env.production` con `node --env-file=.env.production server.js`.
+
 ---
 
 ## 7. Verificación y pruebas

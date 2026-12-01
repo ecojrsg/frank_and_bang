@@ -1,0 +1,20 @@
+# Keep local/build/dev artifacts out of the Docker build context.
+# Note: .env is intentionally NOT ignored here so the builder stage can extract
+# public NEXT_PUBLIC_* variables into .env.production and delete .env before
+# assembling the runtime image (SUPABASE_SERVICE_ROLE_KEY is never copied to runner).
+node_modules/
+.next/
+out/
+coverage/
+.git/
+.gitignore
+.worktrees/
+docs/
+presentacion/
+supabase/
+assets/
+tests/
+.env.local
+.env.*.local
+*.log
+*.tsbuildinfo
