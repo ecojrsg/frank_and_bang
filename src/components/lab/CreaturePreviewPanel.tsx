@@ -3,7 +3,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 22:00:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 23:36:00
+// @Last Modified time: 2026-11-30 21:02:00
 
 /**
  * Interactive dual live Canvas preview of the player's assembled creature
@@ -19,6 +19,7 @@ import {
   buildAppearanceFromLoadout,
   drawAssembledCreature,
 } from "@/engine/creatureRenderer";
+import { preloadAppearanceSprites } from "@/engine/spriteCache";
 
 interface CreaturePreviewPanelProps {
   loadout: Loadout;
@@ -40,6 +41,7 @@ export function CreaturePreviewPanel({
   useEffect(() => {
     let frameId = 0;
     const appearance = buildAppearanceFromLoadout(loadout);
+    preloadAppearanceSprites(appearance);
     const highest = getHighestLoadoutRarity(loadout);
     const teamColor =
       highest === "unique"
@@ -85,12 +87,12 @@ export function CreaturePreviewPanel({
 
           drawAssembledCreature(ctx, {
             x: w / 2,
-            y: h * 0.82,
+            y: h * 0.84,
             facing,
             aimAngleDeg: previewAngle,
             appearance,
             teamColor,
-            scale: 2.05,
+            scale: 1.85,
             timeSec,
             isAlive: true,
           });

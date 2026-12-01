@@ -72,8 +72,10 @@ classDiagram
         +PartRarity rarity
         +string? assetPath
         +string? cardAssetPath
+        +string? spriteAssetPath
         +string? assetUrl
         +string? cardAssetUrl
+        +string? spriteUrl
         +string description
         +StatModifier modifiers
         +SpecialTrait? trait
@@ -186,6 +188,7 @@ erDiagram
         text rarity
         text asset_path
         text card_asset_path
+        text sprite_asset_path
         text description
         integer hp_delta
         integer atk_delta
@@ -333,8 +336,12 @@ flowchart LR
     LAB --> SFX
 ```
 
-- **Contrato `CreatureAppearance`:** se propaga en `RoomPresencePayload` y `FighterState` (`headId`, `torsoId`, `armsId`, `legsId` y rarezas por ranura) para que `drawAssembledCreature` dibuje exactamente la misma criatura ensamblada en la vista previa del **Laboratorio** (pedestal + mini escena en juego) y en la **Arena 2D**.
-- **Catálogo visual 12/12 en `parts-assets`:** todas las piezas (`parts/head/*.svg`, `parts/torso/*.svg`, `parts/arms/*.svg`, `parts/legs/*.svg` + `cards/card_back.svg`) se generan con `anatomy` y se sirven desde Supabase Storage.
+- **Contrato `CreatureAppearance`:** se propaga en `RoomPresencePayload` y `FighterState` (`headId`, `torsoId`, `armsId`, `legsId`, rarezas por ranura y URLs opcionales `headSpriteUrl`, `torsoSpriteUrl`, `armsSpriteUrl`, `legsSpriteUrl`) para que `drawAssembledCreature` dibuje exactamente la misma criatura ensamblada en la vista previa del **Laboratorio** (pedestal + mini escena en juego), el **Menú** y la **Arena 2D**.
+- **Rig Articulado 2.5D y Caché de Sprites (`creatureRig.ts` + `spriteCache.ts` + `creatureRenderer.ts`):**
+  - Anclajes normalizados desde el suelo `(0, 0)`: `hip (0, -22)`, `torso (0, -31)`, `neck (1, -48)`, `shoulderRear (-7, -35)`, `shoulderFront (4, -36)` y `muzzleOffset (26, 0)` a lo largo del brazo rotado por `-aimAngleDeg`.
+  - **Orden de pintado (*painter's order*):** sombra y anillo de equipo → brazo trasero estabilizador → piernas (ciclo de marcha y compresión de salto) → torso (respiración `breatheY` + distintivo de equipo) → cabeza (inclinación parcial hacia la mira) → brazo delantero rotatorio con retroceso (*recoil*) al disparar y granada en `muzzle`.
+  - **Resolución automática y fallback:** `spriteCache.ts` descarga y cachea los SVGs de `parts-assets/sprites/<slot>/<id>.svg` con `crossOrigin = "anonymous"`; si `sprite_asset_path` es `NULL` o aún está cargando, `creatureRenderer.ts` dibuja automáticamente un módulo procedural grafito/cobre de respaldo.
+- **Catálogo visual 12/12 en `parts-assets`:** las tarjetas Gacha isométricas viven en `parts/<slot>/*.svg` + `cards/card_back.svg`, mientras que los 12 sprites laterales 2.5D de combate generados con `anatomy` viven en `sprites/<slot>/*.svg`.
 
 ### F. Multijugador hasta 4 Jugadores, Equipos Personalizables y Salto (`Shift`) (Iteración 3)
 
@@ -364,10 +371,11 @@ flowchart LR
 
 Para agregar una nueva pieza (`normal`, `rare` o `unique`) al juego **no se modifica código fuente**:
 
-1. **(Opcional) Sube la imagen PNG o SVG** al bucket público **`parts-assets`** en Supabase Storage:
-   - Ruta recomendada para la parte: `parts/<slot>/<id>.svg` (o `.png`).
+1. **(Opcional) Sube las imágenes PNG o SVG** al bucket público **`parts-assets`** en Supabase Storage:
+   - Ruta recomendada para la tarjeta/icono: `parts/<slot>/<id>.svg` (o `.png`).
+   - Ruta recomendada para el sprite 2.5D de combate en el personaje (`sprite_asset_path`): `sprites/<slot>/<id>.svg` (o `.png`).
    - Ruta recomendada si la tarjeta tiene arte distinto: `cards/custom/<id>.png` (o `.svg`).
-   - Si no subes imagen aún, deja `asset_path = NULL` y la interfaz mostrará automáticamente una ficha geométrica descriptiva.
+   - Si dejas `asset_path = NULL` o `sprite_asset_path = NULL`, la interfaz y el renderizador de criatura muestran automáticamente un módulo geométrico grafito/cobre de respaldo.
 2. **Inserta la fila en `public.parts_catalog`** respetando los rangos de balance por rareza:
    - `normal`: deltas entre `-2` y `+2` (`trait = NULL`).
    - `rare`: deltas entre `-3` y `+3` (`trait = NULL`).

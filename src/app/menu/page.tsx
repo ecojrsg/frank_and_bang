@@ -356,12 +356,12 @@ function MiniCreatureBadge({
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       drawAssembledCreature(ctx, {
         x: canvas.width / 2,
-        y: canvas.height - 16,
+        y: canvas.height - 14,
         facing: 1,
         aimAngleDeg: 38,
         appearance,
         teamColor: "#52FF2E",
-        scale: 1.55,
+        scale: 1.4,
         timeSec: nowMs / 1000,
         isAlive: true,
       });

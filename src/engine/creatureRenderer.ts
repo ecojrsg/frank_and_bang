@@ -1,14 +1,19 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 22:00:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 22:00:00
+// @Last Modified time: 2026-11-30 21:00:00
 
 /**
- * Shared modular 2D Canvas creature renderer used in Victor's Laboratory,
+ * Shared modular 2.5D Canvas creature renderer used in Victor's Laboratory,
  * the Main Menu, Match Lobbies, and the 2D Battlefield Arena.
+ * Renders /anatomy 2.5D sprites hosted in Supabase Storage over an articulated
+ * rig with automatic Bio-Industrial procedural fallbacks for future parts.
  */
 
 import type { CreatureAppearance, Loadout, PartRarity } from "@/domain/types";
+
+import { computeCreaturePose, CREATURE_RIG } from "./creatureRig";
+import { getCachedSprite, preloadAppearanceSprites } from "./spriteCache";
 
 export interface DrawCreatureOptions {
   x: number;
@@ -19,6 +24,10 @@ export interface DrawCreatureOptions {
   teamColor: string;
   scale?: number;
   timeSec?: number;
+  vx?: number;
+  vy?: number;
+  grounded?: boolean;
+  recoilRatio?: number;
   isAlive?: boolean;
   isActiveTurn?: boolean;
   displayName?: string;
@@ -27,13 +36,14 @@ export interface DrawCreatureOptions {
 }
 
 const RARITY_ACCENT: Record<PartRarity, string> = {
-  normal: "#94a3b8",
-  rare: "#38bdf8",
-  unique: "#fbbf24",
+  normal: "#B0AEA6",
+  rare: "#EB9C5C",
+  unique: "#52FF2E",
 };
 
 /**
- * Build a compact serializable CreatureAppearance from a 4-part Loadout.
+ * Build a compact serializable CreatureAppearance from a 4-part Loadout,
+ * preserving optional Supabase Storage sprite URLs for combat rendering.
  */
 export function buildAppearanceFromLoadout(loadout: Loadout): CreatureAppearance {
   return {
@@ -45,78 +55,140 @@ export function buildAppearanceFromLoadout(loadout: Loadout): CreatureAppearance
     torsoRarity: loadout.torso.rarity,
     armsRarity: loadout.arms.rarity,
     legsRarity: loadout.legs.rarity,
+    headSpriteUrl: loadout.head.spriteUrl ?? null,
+    torsoSpriteUrl: loadout.torso.spriteUrl ?? null,
+    armsSpriteUrl: loadout.arms.spriteUrl ?? null,
+    legsSpriteUrl: loadout.legs.spriteUrl ?? null,
   };
 }
 
 /**
- * Draw the selected legs module anchored at ground (0, 0) up to hip y = -16.
+ * Draw the rear stabilizing mechanical arm behind the torso.
  */
-function drawLegsModule(
+function drawRearStabilizerArm(
+  ctx: CanvasRenderingContext2D,
+  walkCycle: number
+) {
+  const { x: sx, y: sy } = CREATURE_RIG.shoulderRear;
+  const swing = walkCycle * 2.5;
+
+  ctx.save();
+  ctx.strokeStyle = "#4A4D5C";
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(sx - 7 - swing * 0.4, sy + 8);
+  ctx.stroke();
+
+  ctx.fillStyle = "#D47E3F";
+  ctx.beginPath();
+  ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Procedural Bio-Industrial fallback for legs when a sprite is loading or NULL.
+ */
+function drawProceduralLegsFallback(
   ctx: CanvasRenderingContext2D,
   legsId: string,
   rarity: PartRarity,
-  timeSec: number
+  timeSec: number,
+  walkCycle: number
 ) {
   const accent = RARITY_ACCENT[rarity];
+  const stride = walkCycle * 2.2;
   ctx.lineCap = "round";
 
   if (legsId === "legs_coil_springs") {
-    for (const side of [-7, 7]) {
+    for (const [idx, side] of [-7, 7].entries()) {
+      const footShift = idx === 0 ? -stride : stride;
       ctx.strokeStyle = accent;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(side, -16);
-      ctx.lineTo(side - 3, -12);
-      ctx.lineTo(side + 3, -8);
-      ctx.lineTo(side - 3, -4);
-      ctx.lineTo(side, -1);
+      ctx.moveTo(side, -20);
+      ctx.lineTo(side - 3, -15);
+      ctx.lineTo(side + 3, -10);
+      ctx.lineTo(side - 3, -5);
+      ctx.lineTo(side + footShift, -1.5);
       ctx.stroke();
 
-      ctx.fillStyle = "#1e293b";
+      ctx.fillStyle = "#1B1C22";
       ctx.strokeStyle = accent;
-      ctx.lineWidth = 1.6;
-      ctx.fillRect(side - 5, -3, 10, 3.5);
-      ctx.strokeRect(side - 5, -3, 10, 3.5);
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(side - 5 + footShift, -3.5, 10, 3.5);
+      ctx.strokeRect(side - 5 + footShift, -3.5, 10, 3.5);
     }
     return;
   }
 
   if (legsId === "legs_hydraulic_walkers") {
-    const pistonPulse = Math.sin(timeSec * 3.5) * 0.7;
-    for (const side of [-8, 8]) {
-      ctx.fillStyle = "#1e293b";
+    const pistonPulse = Math.sin(timeSec * 3.5) * 0.6;
+    for (const [idx, side] of [-8, 8].entries()) {
+      const footShift = idx === 0 ? -stride : stride;
+      ctx.fillStyle = "#1E2028";
       ctx.strokeStyle = accent;
-      ctx.lineWidth = 2;
-      ctx.fillRect(side - 4, -16, 8, 12);
-      ctx.strokeRect(side - 4, -16, 8, 12);
-      // Anchor claw boot.
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(side - 4, -21, 8, 16);
+      ctx.strokeRect(side - 4, -21, 8, 16);
       ctx.fillStyle = accent;
-      ctx.fillRect(side - 6, -4 + pistonPulse * 0.3, 12, 4);
+      ctx.fillRect(side - 6 + footShift, -4 + pistonPulse * 0.3, 12, 4);
     }
     return;
   }
 
-  // Default / legs_peg_struts & future catalog legs fallback.
-  ctx.strokeStyle = accent;
+  // Default / legs_peg_struts fallback.
+  ctx.strokeStyle = "#8E8D86";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(-4, -16);
-  ctx.lineTo(-7, -2);
-  ctx.moveTo(4, -16);
-  ctx.lineTo(7, -2);
+  ctx.moveTo(-4, -21);
+  ctx.lineTo(-7 - stride, -2.5);
+  ctx.moveTo(4, -21);
+  ctx.lineTo(7 + stride, -2.5);
   ctx.stroke();
 
-  ctx.fillStyle = "#78350f";
+  ctx.fillStyle = "#22242C";
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.5;
-  ctx.fillRect(-10, -3.5, 7, 3.5);
-  ctx.fillRect(3, -3.5, 7, 3.5);
+  ctx.lineWidth = 1.4;
+  ctx.fillRect(-10 - stride, -4, 7.5, 4);
+  ctx.strokeRect(-10 - stride, -4, 7.5, 4);
+  ctx.fillRect(2.5 + stride, -4, 7.5, 4);
+  ctx.strokeRect(2.5 + stride, -4, 7.5, 4);
 }
 
 /**
- * Draw the torso module from hip y = -15 up to shoulder y = -33.
+ * Draw the legs module using the cached /anatomy sprite or procedural fallback.
  */
-function drawTorsoModule(
+function drawLegsModule(
+  ctx: CanvasRenderingContext2D,
+  appearance: CreatureAppearance,
+  timeSec: number,
+  walkCycle: number,
+  jumpSquashY: number
+) {
+  const sprite = getCachedSprite(appearance.legsSpriteUrl);
+  if (sprite) {
+    const box = CREATURE_RIG.spriteBoxes.legs;
+    const bounceY = Math.abs(walkCycle) * -1.4 + jumpSquashY * 0.4;
+    ctx.drawImage(sprite, box.x, box.y + bounceY, box.w, box.h);
+    return;
+  }
+
+  drawProceduralLegsFallback(
+    ctx,
+    appearance.legsId,
+    appearance.legsRarity,
+    timeSec,
+    walkCycle
+  );
+}
+
+/**
+ * Procedural Bio-Industrial fallback for torso when sprite is loading or NULL.
+ */
+function drawProceduralTorsoFallback(
   ctx: CanvasRenderingContext2D,
   torsoId: string,
   rarity: PartRarity,
@@ -126,75 +198,107 @@ function drawTorsoModule(
   const accent = RARITY_ACCENT[rarity];
 
   if (torsoId === "torso_boiler_plate") {
-    ctx.fillStyle = "#334155";
+    ctx.fillStyle = "#22242C";
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(-11, -34, 22, 19, 4);
+    ctx.roundRect(-12, -41, 24, 21, 4);
     ctx.fill();
     ctx.stroke();
 
-    // Exhaust chimney & boiler gauge.
-    ctx.fillStyle = "#475569";
-    ctx.fillRect(-10, -39, 4, 6);
+    ctx.fillStyle = "#4A4D5C";
+    ctx.fillRect(-10, -46, 4, 6);
     ctx.beginPath();
-    ctx.arc(0, -24, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = "#f97316";
+    ctx.arc(2, -30, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#D47E3F";
     ctx.fill();
-    ctx.strokeStyle = "#fde68a";
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = "#EB9C5C";
+    ctx.lineWidth = 1.2;
     ctx.stroke();
     return;
   }
 
   if (torsoId === "torso_reactor_core") {
     const glow = 0.65 + Math.sin(timeSec * 5) * 0.25;
-    ctx.fillStyle = "#1e293b";
+    ctx.fillStyle = "#1B1C22";
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(-12, -33);
-    ctx.lineTo(12, -33);
-    ctx.lineTo(9, -15);
-    ctx.lineTo(-9, -15);
+    ctx.moveTo(-13, -41);
+    ctx.lineTo(13, -41);
+    ctx.lineTo(10, -20);
+    ctx.lineTo(-10, -20);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(0, -24, 5.2, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(251, 191, 36, ${glow.toFixed(2)})`;
+    ctx.arc(2, -30, 5.2, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(82, 255, 46, ${glow.toFixed(2)})`;
     ctx.fill();
-    ctx.strokeStyle = "#fef08a";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "#ECEAE4";
+    ctx.lineWidth = 1.4;
     ctx.stroke();
     return;
   }
 
-  // Default / torso_canvas_ribcage & future catalog torsos fallback.
-  ctx.fillStyle = "#1e293b";
+  // Default / torso_canvas_ribcage fallback.
+  ctx.fillStyle = "#1E2028";
   ctx.strokeStyle = rarity === "normal" ? teamColor : accent;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(-9, -33, 18, 18, 4);
+  ctx.roundRect(-10, -40, 20, 20, 4);
   ctx.fill();
   ctx.stroke();
 
-  // Stitched rib lines.
-  ctx.strokeStyle = "#cbd5e1";
+  ctx.strokeStyle = "#B0AEA6";
   ctx.lineWidth = 1.4;
-  for (const ry of [-28, -24, -20]) {
+  for (const ry of [-35, -30, -25]) {
     ctx.beginPath();
-    ctx.moveTo(-5, ry);
-    ctx.lineTo(5, ry);
+    ctx.moveTo(-6, ry);
+    ctx.lineTo(6, ry);
     ctx.stroke();
   }
 }
 
 /**
- * Draw the head module centered above neck y = -35.
+ * Draw the torso module using the cached /anatomy sprite or procedural fallback,
+ * accented with a subtle team-color chassis beacon for instant team readability.
  */
-function drawHeadModule(
+function drawTorsoModule(
+  ctx: CanvasRenderingContext2D,
+  appearance: CreatureAppearance,
+  teamColor: string,
+  timeSec: number
+) {
+  const sprite = getCachedSprite(appearance.torsoSpriteUrl);
+  if (sprite) {
+    const box = CREATURE_RIG.spriteBoxes.torso;
+    ctx.drawImage(sprite, box.x, box.y, box.w, box.h);
+  } else {
+    drawProceduralTorsoFallback(
+      ctx,
+      appearance.torsoId,
+      appearance.torsoRarity,
+      teamColor,
+      timeSec
+    );
+  }
+
+  // Team identification chassis beacon on the lower chest plate.
+  ctx.save();
+  ctx.fillStyle = teamColor;
+  ctx.strokeStyle = "#141418";
+  ctx.lineWidth = 1;
+  ctx.fillRect(-3, -24, 7, 3.5);
+  ctx.strokeRect(-3, -24, 7, 3.5);
+  ctx.restore();
+}
+
+/**
+ * Procedural Bio-Industrial fallback for head when sprite is loading or NULL.
+ */
+function drawProceduralHeadFallback(
   ctx: CanvasRenderingContext2D,
   headId: string,
   rarity: PartRarity,
@@ -203,169 +307,216 @@ function drawHeadModule(
   const accent = RARITY_ACCENT[rarity];
 
   if (headId === "head_brass_visor") {
-    ctx.fillStyle = "#1e293b";
+    ctx.fillStyle = "#1E2028";
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(-9, -50, 18, 15, 5);
+    ctx.roundRect(-9, -15, 19, 15, 4);
     ctx.fill();
     ctx.stroke();
 
-    // Telescopic brass visor band facing right (+1).
-    ctx.fillStyle = "#38bdf8";
-    ctx.fillRect(-1, -46, 11, 5);
-    ctx.strokeStyle = "#bae6fd";
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(-1, -46, 11, 5);
+    ctx.fillStyle = "#58C4FF";
+    ctx.fillRect(0, -11, 11, 5);
+    ctx.strokeStyle = "#BAE6FD";
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(0, -11, 11, 5);
     return;
   }
 
   if (headId === "head_voltaic_crown") {
-    ctx.fillStyle = "#0f172a";
+    ctx.fillStyle = "#16171D";
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.roundRect(-9, -49, 18, 14, 4);
+    ctx.roundRect(-9, -14, 18, 14, 4);
     ctx.fill();
     ctx.stroke();
 
-    // Twin voltaic spires & pulsing arc.
-    ctx.strokeStyle = "#cbd5e1";
+    ctx.strokeStyle = "#B0AEA6";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(-5, -49);
-    ctx.lineTo(-6, -57);
-    ctx.moveTo(5, -49);
-    ctx.lineTo(6, -57);
+    ctx.moveTo(-5, -14);
+    ctx.lineTo(-6, -22);
+    ctx.moveTo(5, -14);
+    ctx.lineTo(6, -22);
     ctx.stroke();
 
     const pulse = 0.65 + Math.sin(timeSec * 8) * 0.35;
-    ctx.fillStyle = `rgba(251, 191, 36, ${pulse.toFixed(2)})`;
+    ctx.fillStyle = `rgba(82, 255, 46, ${pulse.toFixed(2)})`;
     ctx.beginPath();
-    ctx.arc(-6, -58, 2.5, 0, Math.PI * 2);
-    ctx.arc(6, -58, 2.5, 0, Math.PI * 2);
+    ctx.arc(-6, -23, 2.4, 0, Math.PI * 2);
+    ctx.arc(6, -23, 2.4, 0, Math.PI * 2);
     ctx.fill();
 
-    // Glowing eyes.
-    ctx.fillStyle = "#fbbf24";
-    ctx.fillRect(1, -44, 5, 3);
+    ctx.fillStyle = "#52FF2E";
+    ctx.fillRect(1, -9, 5, 3);
     return;
   }
 
-  // Default / head_stitch_skull & future catalog heads fallback.
-  ctx.fillStyle = "#0f172a";
+  // Default / head_stitch_skull fallback.
+  ctx.fillStyle = "#16171D";
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(-8.5, -49, 17, 14, 4);
+  ctx.roundRect(-8.5, -14, 17, 14, 4);
   ctx.fill();
   ctx.stroke();
 
-  // Frankenstein neck bolts + eyes + stitch scar.
-  ctx.strokeStyle = "#cbd5e1";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#B0AEA6";
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.moveTo(-11.5, -41);
-  ctx.lineTo(-8.5, -41);
-  ctx.moveTo(8.5, -41);
-  ctx.lineTo(11.5, -41);
+  ctx.moveTo(-11.5, -6);
+  ctx.lineTo(-8.5, -6);
+  ctx.moveTo(8.5, -6);
+  ctx.lineTo(11.5, -6);
   ctx.stroke();
 
-  ctx.fillStyle = "#34d399";
-  ctx.fillRect(1, -44, 3, 3);
-  ctx.strokeStyle = "#94a3b8";
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(-4, -46);
-  ctx.lineTo(2, -46);
-  ctx.stroke();
+  ctx.fillStyle = "#52FF2E";
+  ctx.fillRect(1.5, -9, 3.2, 3.2);
 }
 
 /**
- * Draw the rear and front aiming arm modules (shoulder anchored at (0, -29)).
+ * Draw the head module pivoted at the neck anchor with subtle aim tilt.
  */
-function drawArmModules(
+function drawHeadModule(
   ctx: CanvasRenderingContext2D,
-  armsId: string,
-  rarity: PartRarity,
-  aimAngleDeg: number,
+  appearance: CreatureAppearance,
+  headTiltRad: number,
   timeSec: number
 ) {
-  const accent = RARITY_ACCENT[rarity];
-  const rad = (-aimAngleDeg * Math.PI) / 180;
+  const { x: neckX, y: neckY } = CREATURE_RIG.neck;
+  const sprite = getCachedSprite(appearance.headSpriteUrl);
 
-  // Rear stabilizing arm.
-  ctx.strokeStyle = "#64748b";
-  ctx.lineWidth = 3;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(-6, -29);
-  ctx.lineTo(-14, -21);
-  ctx.stroke();
-
-  // Front articulated aiming arm rotated toward aimAngleDeg.
   ctx.save();
-  ctx.translate(4, -29);
-  ctx.rotate(rad);
+  ctx.translate(neckX, neckY);
+  ctx.rotate(headTiltRad);
 
-  if (armsId === "arms_pneumatic_piston") {
-    ctx.fillStyle = "#334155";
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2;
-    ctx.fillRect(0, -3.5, 13, 7);
-    ctx.strokeRect(0, -3.5, 13, 7);
-    ctx.fillStyle = "#bae6fd";
-    ctx.fillRect(13, -2, 6, 4);
-    // Grenade held in piston clamp.
-    ctx.beginPath();
-    ctx.arc(21, 0, 4, 0, Math.PI * 2);
-    ctx.fillStyle = "#f97316";
-    ctx.fill();
-  } else if (armsId === "arms_tesla_catapult") {
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(0, -3.5);
-    ctx.lineTo(18, -3.5);
-    ctx.moveTo(0, 3.5);
-    ctx.lineTo(18, 3.5);
-    ctx.stroke();
-    // Charged plasma coil ring & grenade.
-    const spark = 0.6 + Math.sin(timeSec * 9) * 0.35;
-    ctx.strokeStyle = `rgba(251, 191, 36, ${spark.toFixed(2)})`;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(19, 0, 5.5, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(19, 0, 3.5, 0, Math.PI * 2);
-    ctx.fillStyle = "#fbbf24";
-    ctx.fill();
+  if (sprite) {
+    const box = CREATURE_RIG.spriteBoxes.head;
+    ctx.drawImage(
+      sprite,
+      box.x - neckX,
+      box.y - neckY,
+      box.w,
+      box.h
+    );
   } else {
-    // Default / arms_copper_hook & future catalog arms fallback.
-    ctx.strokeStyle = "#d97706";
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(14, 0);
-    ctx.stroke();
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(17, 0, 4, -Math.PI * 0.6, Math.PI * 0.6);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(18, 0, 3.3, 0, Math.PI * 2);
-    ctx.fillStyle = "#f97316";
-    ctx.fill();
+    drawProceduralHeadFallback(
+      ctx,
+      appearance.headId,
+      appearance.headRarity,
+      timeSec
+    );
   }
 
   ctx.restore();
 }
 
 /**
- * Render an assembled 4-part Frankenstein creature at world/canvas coordinates
- * (x, y) where y is ground contact at the feet.
+ * Procedural Bio-Industrial fallback for the aiming arm module.
+ */
+function drawProceduralArmFallback(
+  ctx: CanvasRenderingContext2D,
+  armsId: string,
+  rarity: PartRarity,
+  timeSec: number
+) {
+  const accent = RARITY_ACCENT[rarity];
+
+  if (armsId === "arms_pneumatic_piston") {
+    ctx.fillStyle = "#22242C";
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+    ctx.fillRect(0, -3.5, 14, 7);
+    ctx.strokeRect(0, -3.5, 14, 7);
+    ctx.fillStyle = "#58C4FF";
+    ctx.fillRect(14, -2, 7, 4);
+    return;
+  }
+
+  if (armsId === "arms_tesla_catapult") {
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -3.5);
+    ctx.lineTo(20, -3.5);
+    ctx.moveTo(0, 3.5);
+    ctx.lineTo(20, 3.5);
+    ctx.stroke();
+
+    const spark = 0.6 + Math.sin(timeSec * 9) * 0.35;
+    ctx.strokeStyle = `rgba(82, 255, 46, ${spark.toFixed(2)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(21, 0, 5.5, 0, Math.PI * 2);
+    ctx.stroke();
+    return;
+  }
+
+  // Default / arms_copper_hook fallback.
+  ctx.strokeStyle = "#D47E3F";
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(16, 0);
+  ctx.stroke();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(20, 0, 4, -Math.PI * 0.6, Math.PI * 0.6);
+  ctx.stroke();
+}
+
+/**
+ * Draw the front aiming arm rotated around shoulderFront with firing recoil.
+ */
+function drawFrontAimingArm(
+  ctx: CanvasRenderingContext2D,
+  appearance: CreatureAppearance,
+  armAimRad: number,
+  armRecoilPx: number,
+  timeSec: number
+) {
+  const { x: shoulderX, y: shoulderY } = CREATURE_RIG.shoulderFront;
+  const sprite = getCachedSprite(appearance.armsSpriteUrl);
+
+  ctx.save();
+  ctx.translate(shoulderX, shoulderY);
+  ctx.rotate(armAimRad);
+  ctx.translate(-armRecoilPx, 0);
+
+  if (sprite) {
+    const box = CREATURE_RIG.spriteBoxes.arms;
+    ctx.drawImage(sprite, box.x, box.y, box.w, box.h);
+  } else {
+    drawProceduralArmFallback(
+      ctx,
+      appearance.armsId,
+      appearance.armsRarity,
+      timeSec
+    );
+  }
+
+  // Held grenade / muzzle payload glow aligned with CREATURE_RIG.muzzleOffset.
+  const pulse = 0.78 + Math.sin(timeSec * 6) * 0.2;
+  const muzzleX = CREATURE_RIG.muzzleOffset.x;
+  ctx.beginPath();
+  ctx.arc(muzzleX, 0, 3.6, 0, Math.PI * 2);
+  ctx.fillStyle =
+    appearance.armsRarity === "unique"
+      ? `rgba(82, 255, 46, ${pulse.toFixed(2)})`
+      : "#EB9C5C";
+  ctx.fill();
+  ctx.strokeStyle = "#141418";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Render an assembled 4-part Bio-Industrial creature at world/canvas
+ * coordinates (x, y) where y is ground contact at the feet.
  */
 export function drawAssembledCreature(
   ctx: CanvasRenderingContext2D,
@@ -380,6 +531,10 @@ export function drawAssembledCreature(
     teamColor,
     scale = 1,
     timeSec = 0,
+    vx = 0,
+    vy = 0,
+    grounded = true,
+    recoilRatio = 0,
     isAlive = true,
     isActiveTurn = false,
     displayName,
@@ -387,70 +542,91 @@ export function drawAssembledCreature(
     maxHp,
   } = options;
 
+  preloadAppearanceSprites(appearance);
+
   if (!isAlive) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
-    ctx.fillStyle = "#475569";
-    ctx.strokeStyle = "#94a3b8";
+    ctx.fillStyle = "#1B1C22";
+    ctx.strokeStyle = "#D47E3F";
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.roundRect(-12, -22, 24, 22, [8, 8, 2, 2]);
+    ctx.roundRect(-13, -24, 26, 24, [6, 6, 1, 1]);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "bold 10px sans-serif";
+    ctx.fillStyle = "#ECEAE4";
+    ctx.font = "bold 10px monospace";
     ctx.textAlign = "center";
-    ctx.fillText("KO", 0, -7);
+    ctx.fillText("KO", 0, -8);
     ctx.restore();
     return;
   }
 
-  const breatheY = Math.sin(timeSec * 3.2) * 0.9;
+  const pose = computeCreaturePose({
+    timeSec,
+    aimAngleDeg,
+    vx,
+    vy,
+    grounded,
+    recoilRatio,
+  });
 
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
 
-  // Soft ground shadow beneath feet.
-  ctx.fillStyle = "rgba(2, 6, 23, 0.45)";
+  // Ground contact shadow + subtle team color ring.
+  ctx.fillStyle = "rgba(10, 11, 15, 0.55)";
   ctx.beginPath();
-  ctx.ellipse(0, 0, 14, 4, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, 16, 4.5, 0, 0, Math.PI * 2);
   ctx.fill();
+
+  ctx.strokeStyle = teamColor;
+  ctx.lineWidth = 1.2;
+  ctx.globalAlpha = isActiveTurn ? 0.85 : 0.4;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 17, 4.8, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
 
   // Active turn indicator arrow above head.
   if (isActiveTurn) {
     const bob = Math.sin(timeSec * 5) * 3;
-    ctx.fillStyle = "#fbbf24";
+    ctx.fillStyle = "#52FF2E";
+    ctx.strokeStyle = "#141418";
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(0, -64 + bob);
-    ctx.lineTo(-6, -73 + bob);
-    ctx.lineTo(6, -73 + bob);
+    ctx.moveTo(0, -72 + bob);
+    ctx.lineTo(-6, -81 + bob);
+    ctx.lineTo(6, -81 + bob);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
   }
 
   // Flip horizontally to match facing (+1 right, -1 left).
   ctx.save();
   ctx.scale(facing, 1);
 
-  drawLegsModule(ctx, appearance.legsId, appearance.legsRarity, timeSec);
+  drawLegsModule(
+    ctx,
+    appearance,
+    timeSec,
+    pose.walkCycle,
+    pose.jumpSquashY
+  );
 
   ctx.save();
-  ctx.translate(0, breatheY);
-  drawTorsoModule(
+  ctx.translate(0, pose.breatheY + pose.jumpSquashY);
+  drawRearStabilizerArm(ctx, pose.walkCycle);
+  drawTorsoModule(ctx, appearance, teamColor, timeSec);
+  drawHeadModule(ctx, appearance, pose.headTiltRad, timeSec);
+  drawFrontAimingArm(
     ctx,
-    appearance.torsoId,
-    appearance.torsoRarity,
-    teamColor,
-    timeSec
-  );
-  drawHeadModule(ctx, appearance.headId, appearance.headRarity, timeSec);
-  drawArmModules(
-    ctx,
-    appearance.armsId,
-    appearance.armsRarity,
-    aimAngleDeg,
+    appearance,
+    pose.armAimRad,
+    pose.armRecoilPx,
     timeSec
   );
   ctx.restore();
@@ -459,17 +635,21 @@ export function drawAssembledCreature(
 
   // Floating HUD bar & player name when HP is supplied.
   if (displayName !== undefined && hp !== undefined && maxHp !== undefined) {
-    const barWidth = 52;
+    const barWidth = 56;
     const hpRatio = Math.max(0, Math.min(1, hp / maxHp));
-    ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
-    ctx.fillRect(-barWidth / 2, -62, barWidth, 6);
-    ctx.fillStyle = hpRatio > 0.35 ? teamColor : "#f43f5e";
-    ctx.fillRect(-barWidth / 2, -62, barWidth * hpRatio, 6);
+    ctx.fillStyle = "rgba(20, 20, 24, 0.9)";
+    ctx.fillRect(-barWidth / 2 - 1, -72, barWidth + 2, 7);
+    ctx.strokeStyle = "rgba(212, 126, 63, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-barWidth / 2 - 1, -72, barWidth + 2, 7);
 
-    ctx.fillStyle = "#f8fafc";
-    ctx.font = "bold 11px sans-serif";
+    ctx.fillStyle = hpRatio > 0.35 ? teamColor : "#E84A5F";
+    ctx.fillRect(-barWidth / 2, -71, barWidth * hpRatio, 5);
+
+    ctx.fillStyle = "#ECEAE4";
+    ctx.font = "bold 11px monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`${displayName} (${hp})`, 0, -66);
+    ctx.fillText(`${displayName} (${hp})`, 0, -76);
   }
 
   ctx.restore();

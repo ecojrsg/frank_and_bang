@@ -46,6 +46,7 @@ import {
   buildAppearanceFromLoadout,
   drawAssembledCreature,
 } from "@/engine/creatureRenderer";
+import { preloadAppearanceSprites } from "@/engine/spriteCache";
 import { soundEngine } from "@/engine/soundEngine";
 import { createSupabaseBrowserClient } from "@/infrastructure/supabase/client";
 import type { PlayerFullState } from "@/infrastructure/supabase/partsRepository";
@@ -1222,18 +1223,31 @@ function LobbyCreaturePreview({
       return;
     }
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawAssembledCreature(ctx, {
-      x: canvas.width / 2,
-      y: canvas.height - 8,
-      facing,
-      aimAngleDeg: 40,
-      appearance,
-      teamColor,
-      scale: 1.15,
-      timeSec: 0,
-      isAlive: true,
-    });
+    let cancelled = false;
+    const renderPreview = () => {
+      if (cancelled) {
+        return;
+      }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawAssembledCreature(ctx, {
+        x: canvas.width / 2,
+        y: canvas.height - 8,
+        facing,
+        aimAngleDeg: 40,
+        appearance,
+        teamColor,
+        scale: 1.0,
+        timeSec: 0,
+        isAlive: true,
+      });
+    };
+
+    preloadAppearanceSprites(appearance, renderPreview);
+    renderPreview();
+
+    return () => {
+      cancelled = true;
+    };
   }, [appearance, teamColor, facing]);
 
   return <canvas ref={canvasRef} width={76} height={80} className="shrink-0" />;

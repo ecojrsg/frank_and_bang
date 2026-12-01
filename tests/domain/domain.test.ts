@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 20:59:45
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 22:42:00
+// @Last Modified time: 2026-11-30 21:05:00
 
 /**
  * Unit tests for Frank and Bang pure domain modules:
@@ -79,6 +79,8 @@ import {
   MIN_SPAWN_DISTANCE_4P,
 } from "@/domain/terrainEngine";
 import type { CreatureAppearance, Loadout, Part } from "@/domain/types";
+import { buildAppearanceFromLoadout } from "@/engine/creatureRenderer";
+import { computeCreaturePose, CREATURE_RIG } from "@/engine/creatureRig";
 
 const TEST_TEAMS = createDefaultLobbyTeams("host-1").teams;
 
@@ -831,5 +833,107 @@ describe("teamLobby, jumping physics & 4-player 2v2 turns", () => {
       f.teamId === "team2" ? { ...f, hp: 0 } : f
     );
     expect(determineWinningTeam(koTeam2)).toBe("team1");
+  });
+});
+
+describe("character sprite mapping & 2.5D creatureRig", () => {
+  it("resolves sprite_asset_path to spriteUrl and defaults to null when omitted", () => {
+    const withSprite = mapCatalogRowToPart(
+      {
+        id: "head_stitch_skull",
+        name: "Craneo Cosido",
+        slot: "head",
+        rarity: "normal",
+        asset_path: "parts/head/head_stitch_skull.svg",
+        card_asset_path: null,
+        sprite_asset_path: "sprites/head/head_stitch_skull.svg",
+        description: "Craneo reforzado.",
+        hp_delta: 1,
+        atk_delta: 0,
+        def_delta: 1,
+        mov_delta: 0,
+        trait: null,
+        is_starter: true,
+        is_active: true,
+      },
+      TEST_SUPABASE_URL
+    );
+
+    const withoutSprite = mapCatalogRowToPart(
+      {
+        id: "torso_canvas_ribcage",
+        name: "Caja Toracica",
+        slot: "torso",
+        rarity: "normal",
+        asset_path: null,
+        card_asset_path: null,
+        description: "Torso base.",
+        hp_delta: 1,
+        atk_delta: 0,
+        def_delta: 1,
+        mov_delta: 0,
+        trait: null,
+        is_starter: true,
+        is_active: true,
+      },
+      TEST_SUPABASE_URL
+    );
+
+    expect(withSprite.spriteAssetPath).toBe("sprites/head/head_stitch_skull.svg");
+    expect(withSprite.spriteUrl).toBe(
+      `${TEST_SUPABASE_URL}/storage/v1/object/public/parts-assets/sprites/head/head_stitch_skull.svg`
+    );
+    expect(withoutSprite.spriteAssetPath).toBeNull();
+    expect(withoutSprite.spriteUrl).toBeNull();
+  });
+
+  it("propagates all 4 sprite URLs in buildAppearanceFromLoadout and bounds rig poses", () => {
+    const catalog = buildSampleCatalog().map((part) => ({
+      ...part,
+      spriteAssetPath: `sprites/${part.slot}/${part.id}.svg`,
+      spriteUrl: `${TEST_SUPABASE_URL}/storage/v1/object/public/parts-assets/sprites/${part.slot}/${part.id}.svg`,
+    }));
+
+    const loadout: Loadout = {
+      head: catalog[0],
+      torso: catalog[1],
+      arms: catalog[2],
+      legs: catalog[3],
+    };
+
+    const appearance = buildAppearanceFromLoadout(loadout);
+    expect(appearance.headSpriteUrl).toBe(loadout.head.spriteUrl);
+    expect(appearance.torsoSpriteUrl).toBe(loadout.torso.spriteUrl);
+    expect(appearance.armsSpriteUrl).toBe(loadout.arms.spriteUrl);
+    expect(appearance.legsSpriteUrl).toBe(loadout.legs.spriteUrl);
+
+    const idlePose = computeCreaturePose({
+      timeSec: 0.5,
+      aimAngleDeg: 45,
+      vx: 0,
+      vy: 0,
+      grounded: true,
+      recoilRatio: 0,
+    });
+    expect(Math.abs(idlePose.breatheY)).toBeLessThanOrEqual(1);
+    expect(idlePose.walkCycle).toBe(0);
+    expect(idlePose.armRecoilPx).toBe(0);
+
+    const movingShotPose = computeCreaturePose({
+      timeSec: 0.2,
+      aimAngleDeg: 80,
+      vx: 140,
+      vy: 0,
+      grounded: true,
+      recoilRatio: 1,
+    });
+    expect(movingShotPose.walkCycle).not.toBe(0);
+    expect(movingShotPose.armRecoilPx).toBeGreaterThan(0);
+    expect(Math.abs(movingShotPose.headTiltRad)).toBeLessThanOrEqual(
+      (25 * Math.PI) / 180
+    );
+    expect(movingShotPose.muzzleLocal.x).toBeGreaterThan(
+      CREATURE_RIG.shoulderFront.x
+    );
   });
 });

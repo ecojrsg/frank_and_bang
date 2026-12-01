@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 20:57:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 22:25:00
+// @Last Modified time: 2026-11-30 20:56:00
 
 /**
  * Core domain types for Frank and Bang.
@@ -57,8 +57,10 @@ export interface Part {
   rarity: PartRarity;
   assetPath: string | null;
   cardAssetPath: string | null;
+  spriteAssetPath?: string | null;
   assetUrl: string | null;
   cardAssetUrl: string | null;
+  spriteUrl?: string | null;
   description: string;
   modifiers: StatModifier;
   trait: SpecialTrait | null;
@@ -82,6 +84,10 @@ export interface CreatureAppearance {
   torsoRarity: PartRarity;
   armsRarity: PartRarity;
   legsRarity: PartRarity;
+  headSpriteUrl?: string | null;
+  torsoSpriteUrl?: string | null;
+  armsSpriteUrl?: string | null;
+  legsSpriteUrl?: string | null;
 }
 
 export interface CreatureStats {

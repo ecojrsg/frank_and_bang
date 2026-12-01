@@ -3,7 +3,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 21:06:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 23:38:00
+// @Last Modified time: 2026-11-30 21:02:00
 
 /**
  * Full-viewport HTML5 Canvas 2D engine for dynamically sized destructible Worms
@@ -261,6 +261,8 @@ export function ArenaCanvas({
   const viewportRef = useRef({ width: 1280, height: 720 });
   const cameraRef = useRef<CameraState | null>(null);
   const vfxRef = useRef(createVfxState());
+  const recoilMapRef = useRef<Map<string, number>>(new Map());
+  const lastShotKeyRef = useRef<string | null>(null);
   const dragRef = useRef<{ active: boolean; lastX: number; lastY: number }>({
     active: false,
     lastX: 0,
@@ -396,6 +398,11 @@ export function ArenaCanvas({
       }
 
       if (snap.phase === "projectile" && snap.projectile) {
+        const shotKey = `${snap.turnNumber}:${snap.projectile.ownerPlayerId}`;
+        if (lastShotKeyRef.current !== shotKey) {
+          lastShotKeyRef.current = shotKey;
+          recoilMapRef.current.set(snap.projectile.ownerPlayerId, nowMs + 260);
+        }
         trailTimer += dt;
         if (trailTimer >= 0.03) {
           trailTimer = 0;
@@ -462,6 +469,9 @@ export function ArenaCanvas({
         for (const fighter of snap.fighters) {
           const isTurn =
             snap.phase === "aiming" && snap.activePlayerId === fighter.playerId;
+          const recoilUntil = recoilMapRef.current.get(fighter.playerId) ?? 0;
+          const recoilRatio =
+            recoilUntil > nowMs ? Math.min(1, (recoilUntil - nowMs) / 260) : 0;
 
           drawAssembledCreature(ctx, {
             x: fighter.x,
@@ -472,6 +482,10 @@ export function ArenaCanvas({
             teamColor: fighter.teamColor,
             scale: 1,
             timeSec,
+            vx: fighter.vx,
+            vy: fighter.vy,
+            grounded: fighter.grounded,
+            recoilRatio,
             isAlive: fighter.hp > 0,
             isActiveTurn: isTurn,
             displayName: fighter.displayName,

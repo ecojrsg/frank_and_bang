@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 21:00:30
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 21:00:30
+// @Last Modified time: 2026-11-30 20:56:00
 
 /**
  * Supabase repository for public.parts_catalog, player profiles, inventory,
@@ -48,7 +48,7 @@ export async function fetchActiveParts(supabase: SupabaseClient): Promise<Part[]
   const { data, error } = await supabase
     .from("parts_catalog")
     .select(
-      "id, name, slot, rarity, asset_path, card_asset_path, description, hp_delta, atk_delta, def_delta, mov_delta, trait, is_starter, is_active"
+      "id, name, slot, rarity, asset_path, card_asset_path, sprite_asset_path, description, hp_delta, atk_delta, def_delta, mov_delta, trait, is_starter, is_active"
     )
     .eq("is_active", true)
     .order("slot", { ascending: true })

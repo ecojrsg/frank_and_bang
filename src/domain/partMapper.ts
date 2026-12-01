@@ -1,7 +1,7 @@
 // @Author: Jonathan Serna
 // @Date:   2026-11-23 20:57:00
 // @Last Modified by:   Jonathan Serna
-// @Last Modified time: 2026-11-23 20:57:00
+// @Last Modified time: 2026-11-30 20:56:00
 
 /**
  * Validation and mapping helpers for rows loaded from public.parts_catalog
@@ -41,6 +41,7 @@ export const partCatalogRowSchema = z
     rarity: z.enum(["normal", "rare", "unique"]),
     asset_path: z.string().min(1).nullable(),
     card_asset_path: z.string().min(1).nullable(),
+    sprite_asset_path: z.string().min(1).nullable().optional(),
     description: z.string().min(1),
     hp_delta: z.number().int(),
     atk_delta: z.number().int(),
@@ -105,8 +106,10 @@ export function mapCatalogRowToPart(
   supabaseUrl: string | null | undefined
 ): Part {
   const row = partCatalogRowSchema.parse(rawRow);
+  const spriteAssetPath = row.sprite_asset_path ?? null;
   const assetUrl = buildStoragePublicUrl(supabaseUrl, row.asset_path);
   const dedicatedCardUrl = buildStoragePublicUrl(supabaseUrl, row.card_asset_path);
+  const spriteUrl = buildStoragePublicUrl(supabaseUrl, spriteAssetPath);
 
   return {
     id: row.id,
@@ -115,8 +118,10 @@ export function mapCatalogRowToPart(
     rarity: row.rarity,
     assetPath: row.asset_path,
     cardAssetPath: row.card_asset_path,
+    spriteAssetPath,
     assetUrl,
     cardAssetUrl: dedicatedCardUrl ?? assetUrl,
+    spriteUrl,
     description: row.description,
     modifiers: {
       hpDelta: row.hp_delta,
